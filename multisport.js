@@ -84,6 +84,70 @@
     });
   }
 
+  /* ---------- 시간 부족 해법 3종 ----------
+     시간이 모자라도 "불가"로 막지 않고, ① 격주 순환 ② 2종목 집중 ③ 하루 +10분 중
+     하나를 골라 계획을 그 자리에서 다시 짜게 합니다. */
+  var RUN_SAFETY = "하체 웨이트와 고강도 러닝이 겹칩니다. 하체 운동 다음 날은 존2 저강도 회복 조깅만 허용하고, 기록·인터벌 러닝은 하체 운동과 48시간 분리하세요. 하체 웨이트 당일에는 러닝을 넣지 않습니다.";
+
+  function allocText(arr) {
+    var on = arr.filter(function (s) { return s.sessions > 0; }).map(function (s) { return s.label + " " + s.sessions; });
+    var off = arr.filter(function (s) { return s.sessions === 0; }).map(function (s) { return s.label; });
+    return on.join(" · ") + (off.length ? " · " + off.join("·") + " 0" : "");
+  }
+
+  function solutions(o) {
+    o = o || {};
+    var list = order(o.sports || [], o.main);
+    if (list.length < 2) return [];
+    var n = clamp(Math.round(o.sessions) || 3, 1, 5);
+    var t = clamp(Math.round(Number(o.sessionMin) || 40), 1, 90);
+    var out = [];
+
+    // ① 격주 순환 (1·3주 vs 2·4주)
+    var even = split(n, list, list[0]);
+    var rotated = list.slice();
+    if (rotated.length > 1) { var tmp = rotated[0]; rotated[0] = rotated[1]; rotated[1] = tmp; }
+    var odd = split(n, rotated, rotated[0]);
+    out.push({
+      id: "biweekly",
+      title: "격주 순환 (1·3주 / 2·4주)",
+      short: "4주에 두 종목 모두 같은 횟수",
+      detail: "주 " + n + "회는 그대로 두고, 4주를 두 블록으로 나눠 우선 종목을 번갈아 둡니다. 한 주에 다 넣으려다 둘 다 어중간해지는 문제를 없앱니다.",
+      weekly: ["1·3주 — " + allocText(even), "2·4주 — " + allocText(odd)],
+      monthly: ["1주 " + allocText(even), "2주 " + allocText(odd), "3주 " + allocText(even), "4주 " + allocText(odd)],
+      effect: "4주 동안 " + list.map(label).join("·") + " 모두 주 " + n + "회씩 총 " + (n * 2) + "회를 채웁니다. 주간 계획은 그대로라 달력에 옮기기 쉽습니다."
+    });
+
+    // ② 2종목 집중
+    var two = list.slice(0, 2);
+    var focus = split(n, two, two[0]);
+    var parked = list.slice(2).map(label);
+    out.push({
+      id: "focus2",
+      title: "2종목 집중",
+      short: "지금은 1순위 + 1개만",
+      detail: "이번 4주는 1순위와 보조 1종목에만 세션을 넣고, " + (parked.length ? parked.join("·") + "은(는) 다음 블록으로 미룹니다." : "세 번째 종목은 넣지 않습니다."),
+      weekly: ["매주 — " + allocText(focus)],
+      monthly: ["1~4주 동일 — " + allocText(focus)],
+      effect: "종목당 세션이 확보돼 " + two.map(label).join("·") + " 모두 '유지' 이상이 됩니다. " + (parked.length ? parked.join("·") + "은(는) 4주 뒤 블록에서 가져갑니다." : "종목을 더 늘리려면 총 세션을 먼저 늘리세요.")
+    });
+
+    // ③ 하루 +10분
+    var add = 10;
+    var pct = Math.round(add / t * 100);
+    var weeks = Math.max(8, Math.round((12 / (1 + 0.35 * (add / t))) * 10) / 10);
+    out.push({
+      id: "time",
+      title: "하루 +10분",
+      short: "1회 " + t + "분 → " + (t + add) + "분",
+      detail: "세션 수를 늘리는 대신 1회 길이를 10분 늘립니다. 시간을 새로 내기 어려우면 가장 현실적인 방법입니다.",
+      weekly: ["1회 " + (t + add) + "분 × 주 " + n + "회 = 주 " + (t + add) * n + "분"],
+      monthly: ["주간 총 " + (t + add) * n + "분 (지금 " + t * n + "분 대비 +" + add * n + "분)"],
+      effect: "주간 운동량 +" + add * n + "분(+" + pct + "%) · 도달 기간 12주 → 약 " + weeks + "주로 앞당겨질 여지(볼륨 증가의 35%만 반영한 보수적 추정)."
+    });
+    return out;
+  }
+
   function splitLine(sessions, sports, main) {
     var sp = split(sessions, sports, main);
     if (sp.length < 2) return "";
@@ -103,8 +167,14 @@
 
     var n = clamp(Math.round(o.sessions) || 3, 1, 5);
     var level = o.level || "novice";
-    var sp = split(n, list, o.main);
-    var mainKey = list[0];
+    var solId = o.solution || "auto";
+    var listed = order(o.sports || [], o.main);
+    var solList = solutions(o);
+    var sp = split(n, listed, o.main);
+    // 고른 해법에 맞춰 주간 배분을 다시 짭니다.
+    if (solId === "focus2" && listed.length > 2) sp = split(n, listed.slice(0, 2), o.main);
+    var mainKey = listed[0];
+    var runSafety = (listed.indexOf("run") >= 0 && listed.indexOf("weight") >= 0) ? RUN_SAFETY : null;
 
     var synergy = [];
     var risks = [];
@@ -147,6 +217,7 @@
     if (level === "adv") {
       risks.push("상급은 두 종목 모두 고볼륨이 되기 쉽습니다. 한 주에 한 종목만 고볼륨 주간으로 두고, 다른 종목은 유지 주간으로 돌리세요.");
     }
+    if (runSafety) risks.push(runSafety);
 
     var allocLines = sp.map(function (s, idx) {
       var who = idx === 0 ? "1순위 " : idx === 1 ? "보조 " : "서브 ";
@@ -155,6 +226,15 @@
     var t = Number(o.sessionMin) || 40;
     var secLen = t <= 25 ? Math.max(10, t - 5) : Math.max(20, t - 10);
     allocLines.push("세션 길이도 1순위에 더 줍니다. 1회 " + t + "분 기준으로 1순위는 그대로, 보조는 약 " + secLen + "분으로 줄이면 총량이 안 터집니다.");
+    // 고른 해법을 주간 배분 줄에 반영
+    if (solId === "biweekly" && solList[0]) {
+      allocLines.push("해법 · 격주 순환 — " + solList[0].weekly.join(" / "));
+    } else if (solId === "focus2" && solList[1]) {
+      allocLines.push("해법 · 2종목 집중 — " + solList[1].weekly[0]);
+    } else if (solId === "time" && solList[2]) {
+      allocLines.push("해법 · 하루 +10분 — " + solList[2].weekly[0] + " · " + solList[2].effect);
+    }
+    if (runSafety) allocLines.push("안전 · " + runSafety);
 
     var ramp = [
       "1~2주: 1순위 " + (sp[0] ? sp[0].sessions : 2) + "회 중심 + 보조 0~1회, 보조는 RPE 5~6(대화 가능)로만.",
@@ -177,6 +257,9 @@
       sports: list,
       mainKey: mainKey,
       split: sp,
+      solutions: solList,
+      solution: solId,
+      runSafety: runSafety,
       splitLine: splitLine(n, list, mainKey),
       blocks: [
         { icon: "🤝", title: "병행 장점(시너지)", items: synergy },
@@ -192,6 +275,8 @@
     LABEL: LABEL,
     build: build,
     split: split,
+    solutions: solutions,
+    RUN_SAFETY: RUN_SAFETY,
     splitLine: splitLine,
     label: label
   };

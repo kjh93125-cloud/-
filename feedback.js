@@ -69,10 +69,19 @@
     if (s.goal) lines.push("· 내가 고른 목표: " + s.goal.code + ". " + s.goal.name);
 
     if (s.plan) {
-      var pp = ["체온 " + s.plan.warm, "가동성 " + s.plan.mob];
-      if (s.plan.warmSet > 0) pp.push("웜업 " + s.plan.warmSet);
-      pp.push("본운동 " + s.plan.main, "쿨다운 " + s.plan.cool);
-      lines.push("· 오늘 루틴 시간: " + pp.join(" + ") + " = " + s.plan.total + "분 (입력 " + s.plan.target + "분)");
+      var pb = (window.Quests && Quests.planBreak) ? Quests.planBreak(s.plan) : "";
+      if (!pb) {
+        var pp = ["체온 " + s.plan.warm, "가동성 " + s.plan.mob];
+        if (s.plan.warmSet > 0) pp.push("웜업 " + s.plan.warmSet);
+        pp.push("본운동 " + s.plan.main, "쿨다운 " + s.plan.cool);
+        pb = pp.join(" + ") + " = " + s.plan.total + "분";
+      }
+      lines.push("· 오늘 루틴 시간: " + (s.plan.micro ? "마이크로 " : "") + pb + " (입력 " + s.plan.target + "분)");
+    }
+    if (s.dup) lines.push("· DUP: 고중량일 · 저중량 고반복일 교차");
+    if (s.multiSolution && s.multiSolution !== "auto") {
+      var solName = { biweekly: "격주 순환(1·3주/2·4주)", focus2: "2종목 집중", time: "하루 +10분" }[s.multiSolution] || s.multiSolution;
+      lines.push("· 다중 종목 해법: " + solName);
     }
     if (s.record && s.record.actualMin != null) {
       var dd = s.record.actualMin - s.record.targetMin;
@@ -85,6 +94,7 @@
       var rs = s.custom.rows.filter(function (r) { return (r.name || "").trim(); })
         .map(function (r) { return r.name + " " + (r.sets || ""); }).filter(function (x) { return x.trim(); });
       if (rs.length) lines.push("· 내 루틴: " + rs.join(" / "));
+      if (s.custom.mode === "autonomous") lines.push("· 루틴 존중 모드(상급): 추천과 달라도 수정 없이 수행 결과만 저장");
       if (s.custom.review) {
         var warns = s.custom.review.filter(function (r) { return r.lv !== "ok"; });
         lines.push("· 코치 검토 보완점: " + warns.length + "건" + (warns.length ? " — " + warns.slice(0, 3).map(function (r) { return r.text; }).join(" / ") : ""));

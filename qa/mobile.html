@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>QA · 390×844</title>
+<style>
+  html, body { margin: 0; background: #1b1f24; }
+  #wrap { width: 390px; height: 844px; overflow: hidden; position: absolute; left: 0; top: 0; background: #fff; }
+  iframe { width: 390px; height: 844px; border: 0; display: block; }
+  #err { position: absolute; left: 404px; top: 0; color: #9de3c9; font: 12px/1.5 ui-monospace, monospace; width: 640px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div id="wrap"><iframe id="app" src="../index.html?v=0.1.8"></iframe></div>
+<div id="err">booting…</div>
+<script>
+  // 같은 출처 iframe의 런타임 에러를 모읍니다(로드 이후부터).
+  window.__errs = [];
+  var i = document.getElementById("app");
+  i.addEventListener("load", function () {
+    var w = i.contentWindow;
+    w.addEventListener("error", function (e) { window.__errs.push(e.message + " @" + e.lineno); paint(); });
+    var oe = w.console.error;
+    w.console.error = function () { window.__errs.push("console.error " + Array.prototype.join.call(arguments, " ")); paint(); oe.apply(w.console, arguments); };
+    paint();
+  });
+  window.addEventListener("error", function (e) { window.__errs.push("top " + e.message); paint(); });
+  function paint() {
+    var w = i.contentWindow;
+    var ok = !!(w && w.APP_CONFIG && w.Quests && w.Exercises && w.MultiSport);
+    document.getElementById("err").textContent =
+      "version: " + (w && w.APP_CONFIG ? w.APP_CONFIG.version : "-") +
+      "\nglobals: " + (ok ? "ok" : "MISSING") +
+      "\nexercises: " + (w && w.Exercises ? w.Exercises.count : "-") +
+      "\nerrors: " + window.__errs.length + (window.__errs.length ? "\n" + window.__errs.join("\n") : "");
+  }
+  setTimeout(paint, 800);
+</script>
+</body>
+</html>

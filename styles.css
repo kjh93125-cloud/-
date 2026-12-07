@@ -577,3 +577,71 @@ input[type="number"]::-webkit-outer-spin-button,
 input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 .time-free input[type="number"], .time-card input[type="number"] { width: 96px; }
+
+/* ============================================================
+   v0.1.8 — 1~5분 마이크로 · 입문 로드맵 · 운동 검색/자세 · 해법 · DUP
+   ============================================================ */
+.micro-chips { gap: 6px; }
+.micro-chips .chip { padding: 8px 12px; font-size: 12.5px; }
+
+.roadmap { display: grid; gap: 8px; }
+.rm-step { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: #fafcfe; }
+.rm-step.on { border-color: #bfe6df; background: #f2fbf9; }
+.rm-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rm-head b { font-size: 13px; }
+.rm-step p.tiny { margin: 4px 0 8px; }
+.rm-step .btn { width: auto; }
+.roadmap-live { margin-bottom: 10px; }
+
+/* 운동 검색 · 자동완성 */
+.ex-search { position: relative; margin-bottom: 14px; }
+.ex-results, .ac-list {
+  position: absolute; left: 0; right: 0; z-index: 20; margin-top: 6px;
+  background: #fff; border: 1px solid var(--line-strong); border-radius: 14px;
+  box-shadow: 0 16px 36px rgba(16,24,40,.14); max-height: 280px; overflow: auto; padding: 6px;
+}
+.ac-list { position: static; margin-top: 6px; box-shadow: none; max-height: 220px; }
+.ex-results[hidden], .ac-list[hidden] { display: none !important; }
+.ac-item {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%;
+  border: 0; background: transparent; padding: 9px 10px; border-radius: 10px; text-align: left;
+}
+.ac-item:hover, .ac-item:focus-visible { background: #f2fbf9; }
+.ac-name { font-size: 13px; font-weight: 750; color: var(--ink); }
+.ac-meta { font-size: 11px; color: var(--sub); }
+.ac-empty { padding: 10px; font-size: 12px; color: var(--sub); }
+.ac-wrap { position: relative; min-width: 0; }
+.custom-row { grid-template-columns: 1.35fr .85fr 30px 30px; }
+.custom-row .ex-info { width: 30px; height: 30px; border-radius: 9px; border: 1px solid var(--line-strong); background: #fff; color: var(--brand); font-weight: 800; font-size: 12px; }
+.ex-info { width: 26px; height: 26px; flex: 0 0 auto; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: var(--brand); font-size: 11.5px; font-weight: 800; line-height: 1; }
+.daily li { align-items: center; }
+
+/* 자세 가이드 */
+.guide-meta { display: flex; gap: 6px; margin-bottom: 10px; }
+.guide-label { margin: 4px 0 6px; font-size: 11.5px; font-weight: 800; color: var(--brand-ink); letter-spacing: .04em; }
+.guide-cues { margin: 0 0 12px; padding-left: 20px; display: grid; gap: 7px; }
+.guide-cues li { font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+.guide-line { display: grid; grid-template-columns: 42px 1fr; gap: 8px; font-size: 12.5px; line-height: 1.5; padding: 9px 11px; border-radius: 10px; background: #f8fafc; margin-bottom: 6px; color: var(--ink-2); }
+.guide-line b { font-size: 11.5px; color: var(--brand-ink); padding-top: 1px; }
+.guide-line.warn { background: var(--warn-bg); color: #7a3e06; }
+.guide-line.warn b { color: #7a3e06; }
+
+/* 시간 부족 해법 3종 */
+.sol-card { display: grid; gap: 6px; width: 100%; text-align: left; border: 1.5px solid var(--line); background: #fff; border-radius: var(--radius-sm); padding: 12px 13px; margin-top: 8px; }
+.sol-card.on { border-color: var(--brand); background: #f2fbf9; }
+.sol-card .t { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 800; }
+.sol-card .d { font-size: 12px; line-height: 1.5; color: var(--sub); }
+.sol-card .w { font-size: 12px; font-weight: 700; color: var(--brand-ink); line-height: 1.5; }
+.sol-card .e { font-size: 11.5px; line-height: 1.5; color: var(--ink-2); background: var(--bg-soft); border-radius: 8px; padding: 7px 9px; }
+.month-grid { display: grid; gap: 4px; margin-top: 8px; }
+.month-grid span { font-size: 11.5px; color: var(--ink-2); background: var(--bg-soft); border-radius: 8px; padding: 6px 9px; }
+
+/* DUP */
+.dup-table { display: grid; gap: 4px; margin-top: 10px; }
+.dup-row { display: grid; grid-template-columns: 26px 1fr; grid-template-areas: "d l" "d r" "d t"; gap: 2px 8px; padding: 8px 10px; border-radius: 10px; background: var(--bg-soft); }
+.dup-row .dd { grid-area: d; font-size: 12px; font-weight: 800; color: var(--brand-ink); align-self: center; }
+.dup-row .dl { grid-area: l; font-size: 12.5px; font-weight: 750; }
+.dup-row .dr { grid-area: r; font-size: 11.5px; color: var(--ink-2); }
+.dup-row .drt { grid-area: t; font-size: 11px; color: var(--sub); }
+.dup-row.h { background: #eef4fb; }
+.dup-row.l { background: #f6fdfb; }

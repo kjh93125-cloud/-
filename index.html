@@ -12,7 +12,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="styles.css?v=0.1.7">
+<link rel="stylesheet" href="styles.css?v=0.1.8">
 </head>
 <body>
 <div class="app">
@@ -109,8 +109,15 @@
         </div>
 
         <div class="field" style="margin-top:16px">
-          <span class="field-label">1회 운동 가능 시간</span>
-          <div class="segmented three" id="timeSeg" role="radiogroup" aria-label="1회 운동 가능 시간 빠른 선택">
+          <span class="field-label">1회 운동 가능 시간 <span class="badge gray" style="font-weight:700">1분부터</span></span>
+          <div class="chips micro-chips" id="timeQuick1" role="group" aria-label="빠른 선택">
+            <button type="button" class="chip" data-min="1">1분</button>
+            <button type="button" class="chip" data-min="3">3분</button>
+            <button type="button" class="chip" data-min="5">5분</button>
+            <button type="button" class="chip" data-min="10">10분</button>
+            <button type="button" class="chip" data-min="20">20분</button>
+          </div>
+          <div class="segmented three" id="timeSeg" role="radiogroup" aria-label="1회 운동 가능 시간 빠른 선택" style="margin-top:10px">
             <button type="button" class="seg" data-val="20" role="radio" aria-checked="false">20분 압축</button>
             <button type="button" class="seg active" data-val="40" role="radio" aria-checked="true">40분 표준</button>
             <button type="button" class="seg" data-val="60" role="radio" aria-checked="false">60분+ 집중</button>
@@ -121,12 +128,22 @@
               <span class="tiny num" id="timePlanHint">단계 합계 40분</span>
             </div>
             <div class="row" style="gap:10px;align-items:center">
-              <input type="range" id="timeRange" min="10" max="90" step="1" value="40" aria-label="1회 운동 시간(분)" style="flex:1 1 auto;min-width:0">
-              <input type="number" id="timeNum" min="10" max="90" step="1" value="40" inputmode="numeric" aria-label="1회 운동 시간(분) 직접 입력" style="width:96px;flex:0 0 auto;text-align:center;padding:11px 6px">
+              <input type="range" id="timeRange" min="1" max="90" step="1" value="40" aria-label="1회 운동 시간(분)" style="flex:1 1 auto;min-width:0">
+              <input type="number" id="timeNum" min="1" max="90" step="1" value="40" inputmode="numeric" aria-label="1회 운동 시간(분) 직접 입력" style="width:96px;flex:0 0 auto;text-align:center;padding:11px 6px">
             </div>
-            <p class="hint" style="margin:8px 0 0" id="timeHint">10~90분까지 넣을 수 있습니다. 짧게 넣으면 초단축, 길게 넣으면 종목·세트가 늘어나며 단계 시간 합계는 입력한 분에 딱 맞춥니다.</p>
+            <p class="hint" style="margin:8px 0 0" id="timeHint">1~90분까지 넣을 수 있습니다. 1~5분은 마이크로 루틴(스쿼트 10회 + 벽 푸시업 10회 등)으로, 짧게 넣으면 초단축, 길게 넣으면 종목·세트가 늘어나며 단계 시간 합계는 입력한 분에 딱 맞춥니다.</p>
           </div>
         </div>
+      </div>
+
+      <div class="card roadmap-card" id="roadmapCard" hidden>
+        <div class="row between">
+          <h3 class="card-title" style="margin:0">입문자 점진 증가 로드맵</h3>
+          <span class="badge">자동 표시</span>
+        </div>
+        <p class="hint" style="margin:6px 0 10px">처음 시작은 '오래 하는 것'보다 '끊기지 않는 것'이 먼저입니다. 이 순서대로만 올리면 4주 뒤 15분 루틴이 됩니다.</p>
+        <div id="roadmapSteps" class="roadmap"></div>
+        <p class="tiny" style="margin-top:10px">버튼을 누르면 그 시간으로 바로 맞춰집니다. 통증이 있으면 시간을 올리지 말고 같은 주를 한 번 더 반복하세요.</p>
       </div>
 
       <div class="card privacy">
@@ -309,6 +326,8 @@
       <p class="lead">내 비율로 만든 아바타에 목표를 입혀 봅니다. 이 화면은 <b>목표의 모양</b>을 보여주는 미리보기이고, 결과를 보장하지 않습니다.</p>
       <p class="hint" id="modeNote" style="margin:-8px 0 14px"></p>
 
+      <div id="roadmapBanner5"></div>
+
       <div class="card time-card">
         <div class="row between" style="margin-bottom:2px">
           <h3 class="card-title" style="margin:0">1회 운동 시간 <span class="badge" id="timeBand5">표준</span></h3>
@@ -316,6 +335,9 @@
         </div>
         <p class="hint" style="margin:6px 0 10px">바꾸면 루틴·종목 수·세트 수·단계 시간이 그 자리에서 다시 계산됩니다.</p>
         <div class="chips" id="timeQuick5" role="group" aria-label="1회 운동 시간 빠른 선택">
+          <button type="button" class="chip" data-min="1">1분</button>
+          <button type="button" class="chip" data-min="3">3분</button>
+          <button type="button" class="chip" data-min="5">5분</button>
           <button type="button" class="chip" data-min="10">10분</button>
           <button type="button" class="chip" data-min="15">15분</button>
           <button type="button" class="chip" data-min="20">20분</button>
@@ -326,13 +348,29 @@
           <button type="button" class="chip" data-min="90">90분</button>
         </div>
         <div class="row" style="gap:10px;align-items:center;margin-top:10px">
-          <input type="range" id="timeRange5" min="10" max="90" step="1" value="40" aria-label="1회 운동 시간(분)" style="flex:1 1 auto;min-width:0">
-          <input type="number" id="timeNum5" min="10" max="90" step="1" value="40" inputmode="numeric" aria-label="1회 운동 시간(분) 직접 입력" style="width:96px;flex:0 0 auto;text-align:center;padding:11px 6px">
+          <input type="range" id="timeRange5" min="1" max="90" step="1" value="40" aria-label="1회 운동 시간(분)" style="flex:1 1 auto;min-width:0">
+          <input type="number" id="timeNum5" min="1" max="90" step="1" value="40" inputmode="numeric" aria-label="1회 운동 시간(분) 직접 입력" style="width:96px;flex:0 0 auto;text-align:center;padding:11px 6px">
         </div>
         <p class="tiny" id="planBreak5" style="margin:10px 0 0">단계 배분을 계산합니다.</p>
       </div>
 
       <div id="multiCard5"></div>
+      <div id="runSafety5"></div>
+      <div id="multiSolve5"></div>
+
+      <div class="card" id="dupCard" hidden>
+        <div class="row between">
+          <div>
+            <h3 class="card-title" style="margin:0">DUP · 고중량/저중량 교차 <span class="badge">상급·균형</span></h3>
+            <p class="hint" style="margin:4px 0 0">같은 동작을 무거운 날과 가벼운 고반복 날로 나눠 수행합니다.</p>
+          </div>
+          <label class="switch" aria-label="DUP 켜기">
+            <input type="checkbox" id="dupToggle">
+            <span></span>
+          </label>
+        </div>
+        <div id="dupBody"></div>
+      </div>
 
       <div class="desk-grid">
         <div class="col">
@@ -440,9 +478,15 @@
 
           <div class="card" id="customCard">
             <h3 class="card-title">내 방식대로 바꾸기</h3>
-            <p class="hint">추천 루틴을 그대로 써도 되고, 본인 방식으로 바꿔도 됩니다. 위 <b>체온·가동성·웜업 세트</b>는 그대로 두고 <b>본운동만</b> 바꿉니다. 바꾸면 코치 관점의 보완점만 알려 드리고, 결정은 본인이 합니다.</p>
+            <p class="hint" id="customHint">추천 루틴을 그대로 써도 되고, 본인 방식으로 바꿔도 됩니다. 위 <b>체온·가동성·웜업 세트</b>는 그대로 두고 <b>본운동만</b> 바꿉니다. 바꾸면 코치 관점의 보완점만 알려 드리고, 결정은 본인이 합니다.</p>
             <button type="button" class="btn btn-outline btn-sm" id="btnCustomToggle" style="margin-top:6px">내 방식대로 루틴 직접 수정/입력하기</button>
             <div id="customPanel" hidden style="margin-top:12px">
+              <div class="ex-search">
+                <label class="field-label" for="exSearch">운동 찾기 <span class="badge gray">이름·초성·설명</span></label>
+                <input type="text" id="exSearch" placeholder="예: 누워서 가슴 미는 운동 / ㅅㅋㅌ / 어깨 뒤" autocomplete="off" style="padding:12px 14px;font-size:15px">
+                <div id="exResults" class="ex-results" hidden></div>
+                <p class="hint">한 글자만 처도 관련 운동이 뜨고, 이름을 몰라도 글로 설명하면 찾아 드립니다. 탭하면 자세가 열리고 루틴에 추가됩니다.</p>
+              </div>
               <div id="customRows" class="custom-rows"></div>
               <button type="button" class="ghost" id="btnCustomAdd" style="padding:6px 4px;font-size:12.5px;color:#0f766e;font-weight:800">+ 동작 추가</button>
               <div class="btn-row" style="margin-top:10px">
@@ -479,7 +523,7 @@
               <span class="badge warn">첫 7일</span>
             </div>
             <div class="titles" id="titleBox"></div>
-            <p class="tiny" style="margin-top:10px">칭호는 노력·기록 계열만 있습니다. 체형·외모·체중 칭호는 만들지 않습니다.</p>
+            <p class="tiny" style="margin-top:10px">칭호는 노력·기록 계열만 있습니다. 체형·체중 칭호는 만들지 않습니다.</p>
           </div>
 
           <div class="card">
@@ -492,7 +536,7 @@
               <div class="track"><span>수행 기록</span><div class="bar"><i style="width:8%"></i></div><span class="num">0/2회</span></div>
               <div class="track"><span>성실 기록</span><div class="bar"><i class="b2" style="width:4%"></i></div><span class="num">0%</span></div>
             </div>
-            <p class="notice" style="margin-top:12px">4주 뒤 <b>랭크전 해금</b> · 수행/출석 이중 랭크로 열립니다. 체형·외모 순위는 영구 제외이고, 리그 셀이 30명 미만이면 순위를 숨깁니다.</p>
+            <p class="notice" style="margin-top:12px">4주 뒤 <b>랭크전 해금</b> · 수행/출석 이중 랭크로 열립니다. 체형 순위는 영구 제외이고, 리그 셀이 30명 미만이면 순위를 숨깁니다.</p>
           </div>
         </div>
       </div>
@@ -584,13 +628,25 @@
   </div>
 </div>
 
-<script src="config.js?v=0.1.7"></script>
-<script src="analysis.js?v=0.1.7"></script>
-<script src="recommend.js?v=0.1.7"></script>
-<script src="multisport.js?v=0.1.7"></script>
-<script src="avatar.js?v=0.1.7"></script>
-<script src="quests.js?v=0.1.7"></script>
-<script src="feedback.js?v=0.1.7"></script>
-<script src="app.js?v=0.1.7"></script>
+<div class="sheet" id="guide" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="guideTitle">
+    <div class="row between" style="margin-bottom:8px">
+      <h3 id="guideTitle" style="margin:0">자세</h3>
+      <button class="ghost" id="guideClose" type="button" aria-label="닫기" style="font-size:18px;padding:0 8px">✕</button>
+    </div>
+    <div id="guideBody"></div>
+    <button class="btn btn-primary" id="guideAdd" type="button" style="margin-top:16px">내 루틴에 추가</button>
+  </div>
+</div>
+
+<script src="config.js?v=0.1.8"></script>
+<script src="exercises.js?v=0.1.8"></script>
+<script src="analysis.js?v=0.1.8"></script>
+<script src="recommend.js?v=0.1.8"></script>
+<script src="multisport.js?v=0.1.8"></script>
+<script src="avatar.js?v=0.1.8"></script>
+<script src="quests.js?v=0.1.8"></script>
+<script src="feedback.js?v=0.1.8"></script>
+<script src="app.js?v=0.1.8"></script>
 </body>
 </html>

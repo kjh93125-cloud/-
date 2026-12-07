@@ -292,13 +292,83 @@
     return { name: ex.n, cue: ex.c, rep: rep };
   }
 
+  /* ---------- 1~5분 마이크로 루틴 ----------
+     "1분부터" 시작하는 입문자를 위해 5단계를 접고, 입력한 분에 정확히 맞춥니다.
+     1분=핵심 2동작 · 3분=몸풀기 1분+핵심 2종목 · 5분=가동성 1분+맨몸 2세트+호흡 1분 */
+  var MICRO = {
+    home: [{ n: "맨몸 스쿼트", c: "무릎은 발끝 방향" }, { n: "벽 푸시업", c: "몸을 일직선으로" }],
+    gym: [{ n: "맨몸 스쿼트", c: "무릎은 발끝 방향" }, { n: "벽 푸시업", c: "몸을 일직선으로" }],
+    pool: [{ n: "물속 스쿼트", c: "물 저항으로 천천히" }, { n: "데크 벽 푸시업", c: "몸을 일직선으로" }],
+    outdoor: [{ n: "맨몸 스쿼트", c: "무릎은 발끝 방향" }, { n: "벤치 푸시업", c: "벤치에 손 짚고" }]
+  };
+  var MICRO_WARM = {
+    home: { n: "제자리 걷기", d: "1분 · 팔을 크게 흔들며" },
+    gym: { n: "제자리 걷기", d: "1분 · 팔을 크게 흔들며" },
+    pool: { n: "물속 걷기", d: "1분 · 물 저항으로" },
+    outdoor: { n: "빠른 걷기", d: "1분 · 팔을 크게 흔들며" }
+  };
+  var MICRO_MOB = {
+    home: { n: "어깨 회전 + 고관절 힌지", d: "1분 · 천천히 크게" },
+    gym: { n: "어깨 회전 + 고관절 힌지", d: "1분 · 천천히 크게" },
+    pool: { n: "어깨 스트레치(동적)", d: "1분 · 팔을 크게 돌려" },
+    outdoor: { n: "고관절 힌지 + 어깨 회전", d: "1분 · 천천히 크게" }
+  };
+
+  function microGroups(m, env) {
+    var pair = MICRO[env] || MICRO.home;
+    var warm = MICRO_WARM[env] || MICRO_WARM.home;
+    var mob = MICRO_MOB[env] || MICRO_MOB.home;
+    var n = 0;
+    function items(rep) {
+      return pair.map(function (x) { return { name: x.n, detail: rep + " · " + x.c }; });
+    }
+    var g = [];
+    if (m <= 1) {
+      g.push({ key: "main", n: ++n, title: "1분 핵심 2동작", time: "1분",
+        tip: "1분은 '오늘 시작했다'가 목적입니다. 자세를 외우기보다 끝까지 해보는 데 집중하세요.",
+        items: items("10회") });
+      return g;
+    }
+    if (m === 2) {
+      g.push({ key: "warmup", n: ++n, title: "몸풀기", time: "1분", items: [{ name: warm.n, detail: warm.d }] });
+      g.push({ key: "main", n: ++n, title: "핵심 2동작", time: "1분", items: items("8~10회") });
+      return g;
+    }
+    if (m === 3) {
+      g.push({ key: "warmup", n: ++n, title: "몸풀기", time: "1분", items: [{ name: warm.n, detail: warm.d }] });
+      g.push({ key: "main", n: ++n, title: "핵심 2종목", time: "2분",
+        tip: "2분은 두 동작을 10회씩 1~2세트. 세트 사이 20초만 쉬어도 충분합니다.", items: items("10회 · 1~2세트") });
+      return g;
+    }
+    if (m === 4) {
+      g.push({ key: "mobility", n: ++n, title: "가동성", time: "1분", items: [{ name: mob.n, detail: mob.d }] });
+      g.push({ key: "main", n: ++n, title: "맨몸 2동작", time: "2분", items: items("8~10회") });
+      g.push({ key: "cooldown", n: ++n, title: "호흡", time: "1분", items: [{ name: "호흡 정리", detail: "1분 · 4초 들이쉬고 6초 내쉬기" }] });
+      return g;
+    }
+    g.push({ key: "mobility", n: ++n, title: "가동성", time: "1분", items: [{ name: mob.n, detail: mob.d }] });
+    g.push({ key: "main", n: ++n, title: "맨몸 2세트", time: "3분",
+      tip: "두 동작을 8~10회씩 2세트. 3분이면 충분하고, 남으면 10초 더 쉬어도 됩니다.", items: items("2세트 · 8~10회") });
+    g.push({ key: "cooldown", n: ++n, title: "호흡", time: "1분", items: [{ name: "호흡 정리", detail: "1분 · 4초 들이쉬고 6초 내쉬기" }] });
+    return g;
+  }
+
   /* ---------- 시간 배분 ----------
      입력한 분(minute)을 5단계에 나눠, 단계 시간 합계가 입력 시간과 정확히 같도록 만듭니다.
-     10~15분은 초단축(체온+동적 2분 · 핵심 1~2종목 · 쿨다운 1분)으로 접습니다. */
+     1~5분은 마이크로(핵심 2동작 중심), 6~15분은 초단축(체온+동적 2분 · 핵심 1~2종목 · 쿨다운 1분). */
   function clampInt(v, a, b) { return Math.max(a, Math.min(b, Math.round(v))); }
 
   function allocPlan(minutes) {
-    var m = clampInt(minutes, 10, 90);
+    var m = clampInt(minutes, 1, 90);
+    if (m <= 5) {
+      var warmM = (m === 2 || m === 3) ? 1 : 0;
+      var mobM = (m === 4 || m === 5) ? 1 : 0;
+      var coolM = (m >= 4) ? 1 : 0;
+      return {
+        target: m, warm: warmM, mob: mobM, warmSet: 0, main: m - warmM - mobM - coolM, cool: coolM,
+        total: m, short: true, micro: true
+      };
+    }
     var warm, mob, warmSet, cool;
     if (m <= 15) { warm = 1; mob = 1; warmSet = 0; cool = 1; }
     else if (m <= 20) { warm = 2; mob = 2; warmSet = 1; cool = 1; }
@@ -313,17 +383,44 @@
       target: m,
       warm: warm, mob: mob, warmSet: warmSet, main: main, cool: cool,
       total: warm + mob + warmSet + main + cool,
-      short: m <= 15
+      short: m <= 15, micro: false
     };
   }
 
   function planLabel(m) {
-    var n = clampInt(m, 10, 90);
+    var n = clampInt(m, 1, 90);
+    if (n <= 5) return "마이크로";
     if (n <= 15) return "초단축";
     if (n <= 24) return "압축";
     if (n <= 40) return "표준";
     if (n <= 59) return "집중";
     return "장시간";
+  }
+
+  /* 단계 시간을 한 줄로: 마이크로는 실제 단계 이름으로 표시합니다. */
+  function planBreak(p) {
+    if (!p) return "";
+    if (p.micro) {
+      var parts = [];
+      if (p.warm) parts.push("몸풀기 " + p.warm);
+      if (p.mob) parts.push("가동성 " + p.mob);
+      parts.push("핵심 " + p.main);
+      if (p.cool) parts.push("호흡 " + p.cool);
+      return parts.join(" + ") + " = " + p.total + "분";
+    }
+    var out = ["체온 " + p.warm, "가동성 " + p.mob];
+    if (p.warmSet > 0) out.push("웜업 " + p.warmSet);
+    out.push("본운동 " + p.main, "쿨다운 " + p.cool);
+    return out.join(" + ") + " = " + p.total + "분";
+  }
+
+  /* 입문자 점진 증가 로드맵 — 1주 차 1~3분 → 2주 차 5분 → 3~4주 차 10~15분 */
+  function roadmap() {
+    return [
+      { week: "1주 차", min: "1~3분", target: 3, note: "주 3회. 스쿼트 10회 + 벽 푸시업 10회로 '시작'만 목표" },
+      { week: "2주 차", min: "5분", target: 5, note: "가동성 1분 + 맨몸 2세트 + 호흡 1분" },
+      { week: "3~4주 차", min: "10~15분", target: 10, note: "5단계 루틴(체온·가동성·본운동·쿨다운)로 확장" }
+    ];
   }
 
   function splitMinutes(total, n) {
@@ -446,6 +543,13 @@
     var lead = sportLead(envs, mainSport);
     // 오늘 세션은 1순위 종목을 할 수 있는 환경에서 진행합니다(그곳 기준으로 웜업·쿨다운도 짠다).
     var first = (lead && lead.env) || envs[0] || "home";
+
+    // 1~5분은 마이크로 루틴으로: 단계 수를 줄이고 입력한 분에 정확히 맞춥니다.
+    if (plan.micro) {
+      var mg = microGroups(plan.target, envs[0] || "home");
+      return { groups: mg, plan: plan, mainCount: 2, env: envs[0] || "home" };
+    }
+
     var groups = [];
     var n = 0;
 
@@ -536,7 +640,8 @@
     return "맨몸 6패턴(스쿼트·힌지·푸시·풀·코어·캐리) 각 2회 · 통증 0";
   }
 
-  function build(state, candidate) {
+  function build(state, candidate, opts) {
+    opts = opts || {};
     var envs = state.envs && state.envs.length ? state.envs : ["home"];
     var level = state.level || "novice";
     var lvl = LEVEL_IDX[level] == null ? 1 : LEVEL_IDX[level];
@@ -604,7 +709,29 @@
 
     var envShort = envs.map(function (e) { return ENV_LABEL[e]; }).join(" + ");
 
+    // DUP(고중량일 · 저중량 고반복일 교차) — 상급 또는 균형 발달(B)에서 켤 수 있습니다.
+    var dup = null;
+    if (opts.dup) {
+      var days = ["월", "화", "수", "목", "금"].slice(0, Math.max(3, Math.min(5, state.sessions || 3)));
+      var rows = days.map(function (d, i) {
+        var heavy = i % 2 === 0;
+        return {
+          day: d, heavy: heavy,
+          label: heavy ? "고중량" : "저중량 고반복",
+          rep: heavy ? "주 동작 4×4~6 · RIR 1~2" : "같은 동작 3×12~15 · RIR 2~3",
+          rest: heavy ? "세트 사이 2~3분" : "세트 사이 60~90초"
+        };
+      });
+      dup = {
+        enabled: true,
+        rows: rows,
+        note: "같은 주에 무거운 날과 가벼운 날을 번갈아 둡니다. 주 동작은 그대로 두고 중량·반복만 바꾸므로 자세를 새로 배우지 않아도 됩니다.",
+        caution: "고중량일 다음 날은 같은 부위를 다시 하지 않습니다. 수면이 부족하거나 통증이 있으면 그날은 저중량일로 바꾸세요."
+      };
+    }
+
     return {
+      dup: dup,
       envLabel: envShort,
       levelLabel: LEVEL_LABEL[level],
       plan: session.plan,
@@ -630,6 +757,9 @@
     build: build,
     plan: allocPlan,
     planLabel: planLabel,
+    planBreak: planBreak,
+    roadmap: roadmap,
+    microGroups: microGroups,
     ENV_LABEL: ENV_LABEL,
     LEVEL_LABEL: LEVEL_LABEL
   };

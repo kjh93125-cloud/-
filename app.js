@@ -24,6 +24,7 @@
     selfState: "normal",
     record: { actualMin: null, touched: false, saved: false },
     plan: null,
+    dup: false, multiSolution: "auto",
     custom: { open: false, rows: [], review: null, started: false, done: false, perf: "same", cond: "ok", note: "" },
     profileDone: false, scanDone: false, questDone: false
   };
@@ -115,6 +116,7 @@
 
   function planBreakText(p) {
     if (!p) return "";
+    if (window.Quests && window.Quests.planBreak) return window.Quests.planBreak(p);
     var parts = ["체온 " + p.warm, "가동성 " + p.mob];
     if (p.warmSet > 0) parts.push("웜업 " + p.warmSet);
     parts.push("본운동 " + p.main, "쿨다운 " + p.cool);
@@ -128,8 +130,8 @@
   function applySessionMin(v, src, commit) {
     var n = Math.round(Number(v));
     if (isNaN(n)) return;
-    if (!commit && (n < 10 || n > 90)) return;
-    n = clamp(n, 10, 90);
+    if (!commit && (n < 1 || n > 90)) return;
+    n = clamp(n, 1, 90);
     var changed = n !== S.sessionMin;
     S.sessionMin = n;
     S.plan = planInfo(n);
@@ -164,9 +166,97 @@
       var on = Number(x.dataset.val) === m;
       x.classList.toggle("active", on); x.setAttribute("aria-checked", on ? "true" : "false");
     });
+    qsa("#timeQuick1 .chip").forEach(function (x) {
+      x.classList.toggle("active", Number(x.dataset.min) === m);
+    });
     qsa("#timeQuick5 .chip").forEach(function (x) {
       x.classList.toggle("active", Number(x.dataset.min) === m);
     });
+    renderRoadmap();
+  }
+
+  /* ================= 입문자 점진 증가 로드맵 ================= */
+  function roadmapHTML(compact) {
+    if (!window.Quests || !window.Quests.roadmap) return "";
+    var steps = window.Quests.roadmap();
+    if (compact) {
+      return '<div class="notice ok roadmap-live"><span aria-hidden="true">🪜</span><span><b>입문자 점진 증가</b> · ' +
+        steps.map(function (s) { return s.week + " " + s.min; }).join(" → ") +
+        ' · 지금 <b>' + S.sessionMin + '분</b></span></div>';
+    }
+    return steps.map(function (s) {
+      var on = S.sessionMin === s.target;
+      return '<div class="rm-step' + (on ? " on" : "") + '">' +
+        '<div class="rm-head"><b>' + s.week + '</b><span class="badge ' + (on ? "ok" : "gray") + '">' + s.min + '</span></div>' +
+        '<p class="tiny">' + s.note + '</p>' +
+        '<button type="button" class="btn btn-outline btn-sm" data-rm="' + s.target + '">' + s.min + '로 시작</button></div>';
+    }).join("");
+  }
+
+  function renderRoadmap() {
+    var on = S.level === "starter";
+    var card = $("roadmapCard");
+    if (card) {
+      card.hidden = !on;
+      var steps = $("roadmapSteps");
+      if (steps && on) steps.innerHTML = roadmapHTML(false);
+    }
+    var box = $("roadmapBanner5");
+    if (box) {
+      if (!on) { box.innerHTML = ""; return; }
+      box.innerHTML = roadmapHTML(true) +
+        '<div class="chips" style="margin:-6px 0 14px">' +
+        [[1, "1분"], [3, "3분"], [5, "5분"], [10, "10분"], [15, "15분"]].map(function (p) {
+          return '<button type="button" class="chip' + (S.sessionMin === p[0] ? " active" : "") + '" data-rm="' + p[0] + '">' + p[1] + '</button>';
+        }).join("") + '</div>';
+    }
+  }
+
+  /* ================= 운동 자세 가이드 ================= */
+  function openGuide(name) {
+    var ex = window.Exercises ? window.Exercises.find(name) : null;
+    $("guideTitle").textContent = ex ? ex.name : String(name || "자세");
+    var html = "";
+    if (!ex) {
+      html = '<p class="small">사전에 이 동작이 없습니다. 천천히, 통증 없는 범위에서 하세요.</p>';
+    } else {
+      html = '<div class="guide-meta"><span class="badge">' + esc(ex.cat) + '</span><span class="badge gray">' + esc(window.Exercises.envText(ex)) + '</span></div>' +
+        '<p class="guide-label">자세 3포인트</p>' +
+        '<ol class="guide-cues">' + ex.cues.map(function (c) { return "<li>" + esc(c) + "</li>"; }).join("") + '</ol>' +
+        '<div class="guide-line"><b>호흡</b><span>' + esc(ex.breath) + '</span></div>' +
+        '<div class="guide-line warn"><b>주의</b><span>' + esc(ex.caution) + '</span></div>';
+    }
+    $("guideBody").innerHTML = html;
+    var add = $("guideAdd");
+    add.hidden = !ex;
+    add.dataset.add = ex ? ex.name : "";
+    $("guide").hidden = false;
+  }
+
+  function closeGuide() { $("guide").hidden = true; }
+
+  /* ================= 운동 검색 · 자동완성 ================= */
+  function exSuggestHTML(list, ctx) {
+    if (!list || !list.length) return '<div class="ac-empty">일치하는 운동이 없습니다. 다른 말로 적어 보세요.</div>';
+    return list.map(function (r) {
+      var ex = r.ex;
+      return '<button type="button" class="ac-item" data-ex="' + esc(ex.name) + '" data-ctx="' + ctx + '">' +
+        '<span class="ac-name">' + esc(ex.name) + '</span>' +
+        '<span class="ac-meta">' + esc(ex.cat) + ' · ' + esc(window.Exercises.envText(ex)) + '</span></button>';
+    }).join("");
+  }
+
+  function addExerciseToRows(name) {
+    if (!name) return;
+    S.custom.open = true;
+    $("customPanel").hidden = false;
+    if ($("btnCustomToggle")) $("btnCustomToggle").textContent = "패널 접기";
+    ensureCustomRows();
+    var empty = null;
+    S.custom.rows.forEach(function (r) { if (!empty && !String(r.name || "").trim()) empty = r; });
+    if (empty) empty.name = name;
+    else S.custom.rows.push({ name: name, sets: "" });
+    renderCustom();
   }
 
   function setActual(v, src) {
@@ -269,6 +359,7 @@
         var on = x === b; x.classList.toggle("active", on); x.setAttribute("aria-checked", on ? "true" : "false");
       });
       S.rec = null; S.goal = null;
+      renderRoadmap();
     });
 
     $("envChips").addEventListener("click", function (e) {
@@ -297,6 +388,17 @@
     $("timeSeg").addEventListener("click", function (e) {
       var b = e.target.closest("[data-val]"); if (!b) return;
       applySessionMin(Number(b.dataset.val), "seg");
+    });
+
+    $("timeQuick1").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-min]"); if (!b) return;
+      applySessionMin(Number(b.dataset.min), "quick1");
+    });
+
+    $("roadmapCard").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-rm]"); if (!b) return;
+      applySessionMin(Number(b.dataset.rm), "roadmap");
+      toast("입문 로드맵 " + Number(b.dataset.rm) + "분으로 맞췄습니다.");
     });
 
     [["timeRange", "range"], ["timeNum", "num"]].forEach(function (pair) {
@@ -570,7 +672,8 @@
     if (!window.MultiSport || S.sports.length < 2) return null;
     return window.MultiSport.build({
       sports: S.sports, main: S.sportMain, sessions: S.sessions,
-      level: S.level, sessionMin: S.sessionMin, envs: S.envs
+      level: S.level, sessionMin: S.sessionMin, envs: S.envs,
+      solution: S.multiSolution || "auto"
     });
   }
 
@@ -600,17 +703,87 @@
     }
 
     if (comp) {
-      if (!m) { comp.innerHTML = ""; return; }
+      if (!m) { comp.innerHTML = ""; renderMultiSolve(); return; }
+      var sol = (m.solutions || []).filter(function (s) { return s.id === m.solution; })[0];
       comp.innerHTML = '<div class="card">' +
         '<div class="row between"><h3 class="card-title" style="margin:0">종목 배분 · ' + esc(names) + '</h3>' +
         '<span class="badge">1순위 ' + esc(window.MultiSport.label(m.mainKey)) + ' ' + (m.split[0] ? m.split[0].pct : 100) + '%</span></div>' +
         '<p class="hint" style="margin:8px 0 0">' + m.split.map(function (s, i) {
           return (i === 0 ? "1순위 " : i === 1 ? "보조 " : "") + esc(s.label) + (s.sessions > 0 ? " 주 " + s.sessions + "회" : " 격주");
         }).join(" · ") + ' — 오늘 본운동도 1순위 종목이 맨 앞에 들어갑니다.</p>' +
+        (sol ? '<p class="notice ok" style="margin-top:10px"><span aria-hidden="true">🧩</span><span><b>선택한 해법 · ' + esc(sol.title) + '</b> — ' + sol.weekly.map(function (w) { return esc(w); }).join(" / ") + '</span></p>' : "") +
+        (sol && sol.id === "biweekly" ? '<div class="month-grid">' + sol.monthly.map(function (w) { return '<span>' + esc(w) + '</span>'; }).join("") + '</div>' : "") +
         (m.brake ? '<p class="notice warn" style="margin-top:10px"><span aria-hidden="true">🛑</span><span>' + esc(m.brake) + '</span></p>' : "") +
         '<p class="tiny" style="margin-top:10px">병행 장점·단점·안전 증량 순서는 STEP 4의 <b>다중 종목 병행 분석</b> 카드에 있습니다.</p>' +
         '</div>';
+      renderMultiSolve();
     }
+  }
+
+  /* ---------- 시간 부족 해법 3종 선택 ---------- */
+  function renderMultiSolve() {
+    var box = $("multiSolve5");
+    if (!box) return;
+    if (!window.MultiSport || S.sports.length < 2) { box.innerHTML = ""; return; }
+    var sols = window.MultiSport.solutions({
+      sports: S.sports, main: S.sportMain, sessions: S.sessions,
+      sessionMin: S.sessionMin, level: S.level
+    });
+    if (!sols.length) { box.innerHTML = ""; return; }
+    box.innerHTML = '<div class="card"><div class="row between">' +
+      '<h3 class="card-title" style="margin:0">시간이 모자랄 때 · 해법 3</h3><span class="badge">하나 선택</span></div>' +
+      '<p class="hint" style="margin:6px 0 10px">"불가"로 막지 않습니다. 고르면 주간·월간 배분이 그 자리에서 다시 짜입니다.</p>' +
+      sols.map(function (s) {
+        var on = (S.multiSolution || "auto") === s.id;
+        return '<button type="button" class="sol-card' + (on ? " on" : "") + '" data-sol="' + s.id + '">' +
+          '<span class="t"><span>' + esc(s.title) + '</span><span class="badge ' + (on ? "ok" : "gray") + '">' + (on ? "선택됨" : "선택") + '</span></span>' +
+          '<span class="d">' + esc(s.detail) + '</span>' +
+          '<span class="w">' + s.weekly.map(function (w) { return esc(w); }).join("<br>") + '</span>' +
+          '<span class="e">' + esc(s.effect) + '</span></button>';
+      }).join("") + '</div>';
+  }
+
+  /* ---------- 하체 · 러닝 안전선 ---------- */
+  function renderRunSafety() {
+    var box = $("runSafety5");
+    if (!box) return;
+    var hasRun = S.sports.indexOf("run") >= 0;
+    var lower = S.sports.indexOf("weight") >= 0 || (S.goal && S.goal.priority && S.goal.priority.some(function (p) {
+      return p === "thigh" || p === "ham" || p === "glute" || p === "midGlute";
+    }));
+    if (!hasRun || !lower) { box.innerHTML = ""; return; }
+    box.innerHTML = '<div class="notice warn" style="margin-bottom:14px"><span aria-hidden="true">🏃</span><span><b>하체 · 러닝 안전선</b> · ' +
+      esc(window.MultiSport.RUN_SAFETY) + '</span></div>';
+  }
+
+  /* ---------- DUP: 고중량 · 저중량 교차 ---------- */
+  function renderDup() {
+    var card = $("dupCard");
+    if (!card) return;
+    var allowed = S.level === "adv" || (S.goal && S.goal.id === "B");
+    card.hidden = !allowed;
+    var toggle = $("dupToggle");
+    if (!allowed) {
+      S.dup = false;
+      if (toggle) toggle.checked = false;
+      return;
+    }
+    if (toggle) toggle.checked = !!S.dup;
+    var body = $("dupBody");
+    if (!body) return;
+    if (!S.dup) {
+      body.innerHTML = '<p class="hint" style="margin-top:8px">켜면 이번 주 루틴을 <b>고중량일 · 저중량 고반복일</b>로 번갈아 다시 짜 보여 드립니다. 주 동작은 그대로 두고 중량·반복만 바뀝니다.</p>';
+      return;
+    }
+    var q = window.Quests.build(S, S.goal, { dup: true });
+    var d = q.dup;
+    if (!d) { body.innerHTML = ""; return; }
+    body.innerHTML = '<div class="dup-table">' + d.rows.map(function (r) {
+      return '<div class="dup-row ' + (r.heavy ? "h" : "l") + '"><span class="dd">' + r.day + '</span><span class="dl">' + r.label +
+        '</span><span class="dr">' + r.rep + '</span><span class="drt">' + r.rest + '</span></div>';
+    }).join("") + '</div>' +
+      '<p class="tiny" style="margin-top:8px">' + d.note + '</p>' +
+      '<p class="notice warn" style="margin-top:8px"><span aria-hidden="true">⚠️</span><span>' + d.caution + '</span></p>';
   }
 
   /* ================= STEP 4 ================= */
@@ -791,10 +964,13 @@
     if (!S.goal) { toast("먼저 목표를 선택해 주세요."); goStep(4); return; }
 
     $("goalName").textContent = S.goal.name;
+    renderRoadmap();
+    renderRunSafety();
     syncTimeUI();
     renderMulti();
     renderTimeline(true);
     renderQuests();
+    renderDup();
     renderCustom();
     renderTitles();
     renderRank();
@@ -814,6 +990,21 @@
       $("timeQuick5").addEventListener("click", function (e) {
         var b = e.target.closest("[data-min]"); if (!b) return;
         applySessionMin(Number(b.dataset.min), "quick");
+      });
+      $("roadmapBanner5").addEventListener("click", function (e) {
+        var b = e.target.closest("[data-rm]"); if (!b) return;
+        applySessionMin(Number(b.dataset.rm), "roadmap5");
+      });
+      $("dupToggle").addEventListener("change", function () {
+        S.dup = !!this.checked;
+        renderDup();
+        toast(S.dup ? "DUP 켜짐 — 고중량일과 저중량 고반복일을 번갈아 둡니다." : "DUP 꺼짐 — 기본 주간 루틴으로 돌아갑니다.");
+      });
+      $("multiSolve5").addEventListener("click", function (e) {
+        var b = e.target.closest("[data-sol]"); if (!b) return;
+        S.multiSolution = (S.multiSolution === b.dataset.sol) ? "auto" : b.dataset.sol;
+        renderMulti();
+        toast(S.multiSolution === "auto" ? "기본 배분으로 돌아왔습니다." : "선택한 해법으로 주간·월간 배분을 다시 짰습니다.");
       });
       [["timeRange5", "range5"], ["timeNum5", "num5"]].forEach(function (pair) {
         var id = pair[0], src = pair[1];
@@ -907,7 +1098,8 @@
         (g.tip ? '<p class="phase-tip">' + g.tip + '</p>' : '') +
         '<ul class="daily">' + g.items.map(function (d, i) {
           var id = "q" + g.key + i;
-          return '<li><input type="checkbox" id="' + id + '" data-quest="1"><label for="' + id + '"><b>' + d.name + '</b><small>' + d.detail + '</small></label></li>';
+          return '<li><input type="checkbox" id="' + id + '" data-quest="1"><label for="' + id + '"><b>' + d.name + '</b><small>' + d.detail + '</small></label>' +
+            '<button type="button" class="ex-info" data-guide="' + esc(d.name) + '" aria-label="' + esc(d.name) + ' 자세 보기" title="자세 보기">?</button></li>';
         }).join('') + '</ul></div>';
     }).join("");
 
@@ -930,11 +1122,24 @@
     });
     updateCount();
 
+    if (!S.boundGuideList) {
+      S.boundGuideList = true;
+      $("dailyList").addEventListener("click", function (e) {
+        var b = e.target.closest("[data-guide]");
+        if (!b) return;
+        e.preventDefault();
+        e.stopPropagation();
+        openGuide(b.dataset.guide);
+      });
+    }
+
     if ($("planSum")) {
       $("planSum").innerHTML = "단계 시간 합계 <b>" + q.plan.total + "분</b> · 입력하신 <b>" + q.plan.target + "분</b>에 맞춰 다시 계산했습니다." +
-        (q.plan.short
-          ? " 초단축 모드 — 체온·가동성 2분 + 핵심 " + q.mainCount + "종목 + 쿨다운 1분."
-          : " 본운동 " + q.mainCount + "종목 · 단계 " + q.daily.length + "개.");
+        (q.plan.micro
+          ? " 마이크로 루틴 — " + planBreakText(q.plan) + ". 운동 이름을 누르면 자세가 열립니다."
+          : q.plan.short
+            ? " 초단축 모드 — 체온·가동성 2분 + 핵심 " + q.mainCount + "종목 + 쿨다운 1분. 운동 이름을 누르면 자세가 열립니다."
+            : " 본운동 " + q.mainCount + "종목 · 단계 " + q.daily.length + "개. 운동 이름을 누르면 자세가 열립니다.");
     }
     syncTimeUI();
     updateRecordUI();
@@ -966,11 +1171,39 @@
       S.custom.rows.push({ name: "", sets: "" });
       renderCustom();
     });
+    $("exSearch").addEventListener("input", function () { renderExSearch(this.value); });
+    $("exSearch").addEventListener("keydown", function (e) {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      var first = $("exResults").querySelector("[data-ex]");
+      if (first) { addExerciseToRows(first.dataset.ex); openGuide(first.dataset.ex); }
+    });
+    $("exResults").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-ex]"); if (!b) return;
+      addExerciseToRows(b.dataset.ex);
+      openGuide(b.dataset.ex);
+    });
     $("customRows").addEventListener("input", function (e) {
       var t = e.target.closest("[data-ri]"); if (!t) return;
       S.custom.rows[Number(t.dataset.ri)][t.dataset.k] = t.value;
+      if (t.dataset.k === "name") showRowAC(t);
+    });
+    $("customRows").addEventListener("focusin", function (e) {
+      var t = e.target.closest("[data-k=name]"); if (!t) return;
+      if (String(t.value || "").trim()) showRowAC(t);
     });
     $("customRows").addEventListener("click", function (e) {
+      var g = e.target.closest("[data-guide]");
+      if (g) { e.preventDefault(); openGuide(g.dataset.guide); return; }
+      var item = e.target.closest(".ac-item");
+      if (item) {
+        e.preventDefault();
+        var ri = Number(item.dataset.ri);
+        S.custom.rows[ri].name = item.dataset.ex;
+        renderCustom();
+        openGuide(item.dataset.ex);
+        return;
+      }
       var b = e.target.closest("[data-del]"); if (!b) return;
       if (S.custom.rows.length <= 1) return;
       S.custom.rows.splice(Number(b.dataset.del), 1);
@@ -1009,16 +1242,59 @@
   function renderCustom() {
     if (!S.boundCustom) bindCustom();
     updateRecordUI();
+    var hint = $("customHint");
+    if (hint) {
+      hint.innerHTML = S.level === "adv"
+        ? "상급은 자기 루틴이 있습니다. 추천과 달라도 <b>수정을 요구하지 않고 그대로 둡니다</b>. 부상·과부하 신호만 부드럽게 짚고, 수행 결과를 학습 데이터로 저장합니다."
+        : "추천 루틴을 그대로 써도 되고, 본인 방식으로 바꿔도 됩니다. 위 <b>체온·가동성·웜업 세트</b>는 그대로 두고 <b>본운동만</b> 바꿉니다. 바꾸면 코치 관점의 보완점만 알려 드리고, 결정은 본인이 합니다.";
+    }
+    var rev = $("btnReview");
+    if (rev) rev.textContent = S.level === "adv" ? "부상·과부하만 점검" : "코치 검토받기";
     if (!S.custom.open) return;
     ensureCustomRows();
     $("customRows").innerHTML = S.custom.rows.map(function (r, i) {
       return '<div class="custom-row">' +
-        '<input type="text" data-ri="' + i + '" data-k="name" value="' + esc(r.name) + '" placeholder="종목 (예: 맨몸 스쿼트)" aria-label="종목">' +
+        '<div class="ac-wrap"><input type="text" data-ri="' + i + '" data-k="name" value="' + esc(r.name) + '" placeholder="종목 (예: 맨몸 스쿼트)" aria-label="종목" autocomplete="off">' +
+        '<div class="ac-list" data-ac="' + i + '" hidden></div></div>' +
         '<input type="text" data-ri="' + i + '" data-k="sets" value="' + esc(r.sets) + '" placeholder="3×10" aria-label="세트·반복">' +
+        '<button type="button" class="ex-info" data-guide="' + esc(r.name) + '" aria-label="자세 보기" title="자세 보기">?</button>' +
         '<button type="button" class="del" data-del="' + i + '" aria-label="이 동작 삭제">✕</button></div>';
     }).join("");
     renderReview();
     $("customResult").hidden = !S.custom.started;
+  }
+
+  function renderExSearch(q) {
+    var box = $("exResults");
+    if (!box) return;
+    var raw = String(q || "").trim();
+    if (!raw) { box.hidden = true; box.innerHTML = ""; return; }
+    var hits = window.Exercises ? window.Exercises.search(raw, 8) : [];
+    box.innerHTML = hits.length
+      ? hits.map(function (r) {
+        return '<button type="button" class="ac-item" data-ex="' + esc(r.ex.name) + '">' +
+          '<span class="ac-name">' + esc(r.ex.name) + '</span>' +
+          '<span class="ac-meta">' + esc(r.ex.cat) + ' · ' + esc(window.Exercises.envText(r.ex)) + '</span></button>';
+      }).join("")
+      : '<div class="ac-empty">찾지 못했습니다. "가슴 미는", "어깨 뒤", "ㅅㅋㅌ"처럼 적어 보세요.</div>';
+    box.hidden = false;
+  }
+
+  function showRowAC(input) {
+    var i = Number(input.dataset.ri);
+    var list = $("customRows").querySelector('[data-ac="' + i + '"]');
+    if (!list) return;
+    var q = input.value;
+    if (!String(q || "").trim()) { list.hidden = true; list.innerHTML = ""; return; }
+    var hits = window.Exercises ? window.Exercises.search(q, 5) : [];
+    list.innerHTML = hits.length
+      ? hits.map(function (r) {
+        return '<button type="button" class="ac-item" data-ri="' + i + '" data-ex="' + esc(r.ex.name) + '">' +
+          '<span class="ac-name">' + esc(r.ex.name) + '</span>' +
+          '<span class="ac-meta">' + esc(r.ex.cat) + ' · ' + esc(window.Exercises.envText(r.ex)) + '</span></button>';
+      }).join("")
+      : '<div class="ac-empty">일치하는 운동이 없습니다.</div>';
+    list.hidden = false;
   }
 
   function renderReview() {
@@ -1036,6 +1312,24 @@
     var out = [];
     var has = function (re) { return re.test(text); };
     if (!items.length) return [{ lv: "warn", text: "동작을 1개 이상 입력해 주세요." }];
+
+    // 상급 자율 루틴: 추천과 달라도 수정을 요구하지 않고, 부상·과부하 신호만 부드럽게 짚습니다.
+    if (S.level === "adv") {
+      var setsSum = 0, manySets = false;
+      items.forEach(function (r) {
+        var m1 = /(\d+)\s*[×xX*]\s*\d+/.exec(r.sets || "");
+        var s1 = /(\d+)\s*세트/.exec(r.sets || "");
+        var v = m1 ? Number(m1[1]) : (s1 ? Number(s1[1]) : 0);
+        setsSum += v;
+        if (v >= 5) manySets = true;
+      });
+      var soft = [];
+      if (setsSum > 24) soft.push({ lv: "warn", text: "총 " + setsSum + "세트는 이번 주 다른 날 볼륨과 겹칠 수 있습니다. 다음 날 회복을 보고 세트를 나눠 보세요." });
+      if (manySets) soft.push({ lv: "info", text: "한 동작 5세트 이상은 회복이 밀릴 수 있습니다. 다음 주 컨디션을 보고 조정하세요." });
+      soft.push({ lv: "info", text: "루틴은 그대로 저장합니다. 추천 루틴과 달라도 수정을 요구하지 않습니다." });
+      soft.push({ lv: "warn", text: "다음 신호가 있으면 그날은 볼륨을 낮추세요 — 통증, 수면 부족, 같은 부위가 이틀 이상 아픔." });
+      return soft;
+    }
 
     if (has(/스쿼트|데드|프레스|로우|풀업|힙/)) {
       out.push({ lv: "info", text: "본운동 첫 동작은 50~60% 가벼운 세트로 1세트 먼저 하세요. 위 3단계 웜업 세트와 이어집니다." });
@@ -1153,7 +1447,12 @@
       gender: S.gender, height: S.height, weight: S.weight, sport: S.sport,
       sports: S.sports.slice(), sportMain: S.sportMain,
       sessions: S.sessions, level: S.level, envs: S.envs, selfState: S.selfState,
-      sessionMin: S.sessionMin, custom: S.custom,
+      sessionMin: S.sessionMin, dup: S.dup, multiSolution: S.multiSolution,
+      custom: {
+        rows: S.custom.rows, review: S.custom.review, started: S.custom.started,
+        done: S.custom.done, perf: S.custom.perf, cond: S.custom.cond, note: S.custom.note,
+        mode: S.level === "adv" ? "autonomous" : "guided"
+      },
       record: {
         targetMin: S.sessionMin,
         actualMin: actualMinutes(),
@@ -1207,6 +1506,15 @@
 
     $("sheetClose").addEventListener("click", closeSheet);
     $("sheet").addEventListener("click", function (e) { if (e.target === this) closeSheet(); });
+    $("guideClose").addEventListener("click", closeGuide);
+    $("guide").addEventListener("click", function (e) { if (e.target === this) closeGuide(); });
+    $("guideAdd").addEventListener("click", function () {
+      var name = this.dataset.add;
+      if (!name) return;
+      addExerciseToRows(name);
+      closeGuide();
+      toast(name + " — 내 루틴에 추가했습니다. 자세는 ? 버튼으로 다시 볼 수 있어요.");
+    });
 
     refreshCTA();
   }
