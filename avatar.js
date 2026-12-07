@@ -9,6 +9,28 @@
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
   function f(v) { return (Math.round(v * 100) / 100).toFixed(2); }
 
+  /* 두 점 거리 — 곡선 보간(Catmull-Rom) 파라미터용 */
+  function dist(a, b) {
+    var dx = b.x - a.x, dy = b.y - a.y;
+    return Math.sqrt(dx * dx + dy * dy) || 0.0001;
+  }
+
+  /* 점 목록을 지나는 부드러운 닫힌 곡선(베지어) — 사지 실루엣용. */
+  function smoothClosed(pts) {
+    var n = pts.length;
+    var d = "M " + f(pts[0].x) + " " + f(pts[0].y);
+    for (var i = 0; i < n; i++) {
+      var p0 = pts[(i - 1 + n) % n], p1 = pts[i], p2 = pts[(i + 1) % n], p3 = pts[(i + 2) % n];
+      var d1 = dist(p0, p1), d2 = dist(p1, p2), d3 = dist(p2, p3);
+      var c1x = p1.x + (p2.x - p0.x) * (d2 / (3 * (d1 + d2)));
+      var c1y = p1.y + (p2.y - p0.y) * (d2 / (3 * (d1 + d2)));
+      var c2x = p2.x - (p3.x - p1.x) * (d2 / (3 * (d2 + d3)));
+      var c2y = p2.y - (p3.y - p1.y) * (d2 / (3 * (d2 + d3)));
+      d += " C " + f(c1x) + " " + f(c1y) + " " + f(c2x) + " " + f(c2y) + " " + f(p2.x) + " " + f(p2.y);
+    }
+    return d + " Z";
+  }
+
   function mirror(d, fn) { return d + " " + fn; }
 
   function build(p) {
@@ -17,9 +39,10 @@
     var hip = p.hipFrac * 50;
     var neck = Math.max(1.5, sh * 0.19);
     var chest = sh * 0.93;
-    var thighTop = Math.max(2.8, hip * 0.62);
-    var kneeW = Math.max(2.0, thighTop * 0.62);
-    var ankleW = Math.max(1.3, thighTop * 0.36);
+    var thighTop = Math.max(2.9, hip * 0.82);   // 허벅지 윗폭 — 골반 반폭의 82%
+    var kneeW = Math.max(2.2, thighTop * 0.66);
+    var calfW = kneeW * 1.15;                    // 종아리 근육 — 무릎보다 볼록
+    var ankleW = Math.max(1.7, thighTop * 0.44);
 
     var y = { neck: 11.4, sh: 15.6, chest: 22.6, waist: 32.4, hip: 40.8, crotch: 47.8, knee: 70, ankle: 93.6, sole: 95.9 };
 
@@ -41,16 +64,31 @@
       "Z"
     ].join(" ");
 
+    /* 다리 — 허벅지(넓게) → 무릎 → 종아리 볼록(y≈77) → 발목 라인.
+       바깥/안쪽 윤곽을 점으로 두고 곡선으로 잇습니다. */
     function leg(sign) {
-      return [
-        "M " + f(50 + sign * thighTop) + " " + f(y.crotch - 2.2),
-        "C " + f(50 + sign * (thighTop + 0.3)) + " 54 " + f(50 + sign * (kneeW + 0.6)) + " 62 " + f(50 + sign * kneeW) + " " + f(y.knee),
-        "C " + f(50 + sign * kneeW * 1.05) + " 77 " + f(50 + sign * ankleW * 1.55) + " 84 " + f(50 + sign * ankleW) + " " + f(y.ankle),
-        "L " + f(50 + sign * (ankleW + 1.7)) + " " + f(y.sole),
-        "L " + f(50 + sign * 0.45) + " " + f(y.sole),
-        "C " + f(50 + sign * 0.5) + " 78 " + f(50 + sign * 0.9) + " 58 " + f(50 + sign * 1.15) + " " + f(y.crotch - 2.2),
-        "Z"
-      ].join(" ");
+      var P = function (dx, yy) { return { x: 50 + sign * dx, y: yy }; };
+      var pts = [
+        P(thighTop, 45.6),          // 허벅지 위 (골반 아래)
+        P(thighTop * 1.02, 51),     // 허벅지 가장 두꺼운 지점
+        P(thighTop * 0.94, 57.5),
+        P(thighTop * 0.81, 63.5),   // 무릎 위
+        P(kneeW, y.knee),           // 무릎
+        P(calfW, 77.2),             // 종아리 근육
+        P(thighTop * 0.57, 85.5),   // 정강이
+        P(ankleW * 1.06, 92.4),     // 발목
+        P(ankleW * 1.22, y.sole),   // 발 바깥
+        P(0.5, y.sole),             // 발 안쪽
+        P(ankleW * 0.8, 92.4),
+        P(1.12, 86),
+        P(1.3, 79),                 // 안쪽 종아리
+        P(1.05, 71),                // 안쪽 무릎
+        P(0.85, 64),
+        P(0.7, 56),                 // 안쪽 허벅지 (다리 사이는 좁게)
+        P(0.78, 49.5),
+        P(0.8, 45.6)
+      ];
+      return smoothClosed(pts);
     }
 
     var shorts = [
@@ -74,7 +112,7 @@
       torso: torso, legL: leg(-1), legR: leg(1), shorts: shorts,
       armL: arm(-1), armR: arm(1),
       armW: Math.max(1.9, sh * 0.26),
-      hip: hip, sh: sh, waist: wa, thighTop: thighTop
+      hip: hip, sh: sh, waist: wa, thighTop: thighTop, calfW: calfW, ankleW: ankleW, y: y
     };
   }
 
@@ -89,13 +127,13 @@
     if (opts && opts.ghost) {
       svg.innerHTML =
         '<ellipse cx="50" cy="96.6" rx="' + f(b.sh * 1.2) + '" ry="1.1" fill="rgba(16,24,40,.06)"/>' +
-        '<path d="' + b.armL + '" fill="none" stroke="#aeb9c6" stroke-width="' + f(b.armW * 0.82) + '" stroke-linecap="round" stroke-dasharray="2 1.7"/>' +
-        '<path d="' + b.armR + '" fill="none" stroke="#aeb9c6" stroke-width="' + f(b.armW * 0.82) + '" stroke-linecap="round" stroke-dasharray="2 1.7"/>' +
-        '<path d="' + b.legL + '" fill="#e7ecf2" stroke="#a9b6c5" stroke-width="0.55" stroke-dasharray="2 1.8"/>' +
-        '<path d="' + b.legR + '" fill="#e7ecf2" stroke="#a9b6c5" stroke-width="0.55" stroke-dasharray="2 1.8"/>' +
-        '<path d="' + b.torso + '" fill="#eef2f7" stroke="#a9b6c5" stroke-width="0.6" stroke-dasharray="2 1.8"/>' +
-        '<path d="' + b.shorts + '" fill="#dde4ec" stroke="#a9b6c5" stroke-width="0.5" stroke-dasharray="2 1.8"/>' +
-        '<circle cx="' + f(50 + headShift) + '" cy="' + headY + '" r="3.9" fill="#e7ecf2" stroke="#a9b6c5" stroke-width="0.5" stroke-dasharray="2 1.8"/>';
+        '<path d="' + b.armL + '" fill="none" stroke="#9aabbb" stroke-width="' + f(b.armW * 0.9) + '" stroke-linecap="round" stroke-dasharray="1.8 1.4"/>' +
+        '<path d="' + b.armR + '" fill="none" stroke="#9aabbb" stroke-width="' + f(b.armW * 0.9) + '" stroke-linecap="round" stroke-dasharray="1.8 1.4"/>' +
+        '<path d="' + b.legL + '" fill="#e7ecf2" stroke="#8497a9" stroke-width="0.85" stroke-dasharray="1.8 1.4"/>' +
+        '<path d="' + b.legR + '" fill="#e7ecf2" stroke="#8497a9" stroke-width="0.85" stroke-dasharray="1.8 1.4"/>' +
+        '<path d="' + b.torso + '" fill="#eef2f7" stroke="#8497a9" stroke-width="0.9" stroke-dasharray="1.8 1.4"/>' +
+        '<path d="' + b.shorts + '" fill="#dde4ec" stroke="#8497a9" stroke-width="0.8" stroke-dasharray="1.8 1.4"/>' +
+        '<circle cx="' + f(50 + headShift) + '" cy="' + headY + '" r="3.9" fill="#e7ecf2" stroke="#8497a9" stroke-width="0.8" stroke-dasharray="1.8 1.4"/>';
       return;
     }
 
@@ -133,6 +171,54 @@
       face;
   }
 
+  /* ============================================================
+     겹쳐 보기 주석 — 어깨·허리·골반 높이의 가로 보조선 + 차이 음영 + 방향 화살표
+     diff: { shoulder: +0.5, waist: -3.0, hip: +1.3 }  (+는 증가, −는 감소 %)
+     ============================================================ */
+  var MINT = "#0f766e", ORANGE = "#c2410c";
+
+  function arrow(x, yy, dir, color) {
+    var w = 1.0, h = 1.4;
+    var pts = dir > 0
+      ? [[x - w, yy - h], [x + w, yy], [x - w, yy + h]]
+      : [[x + w, yy - h], [x - w, yy], [x + w, yy + h]];
+    return '<polygon points="' + pts.map(function (p) { return f(p[0]) + "," + f(p[1]); }).join(" ") +
+      '" fill="' + color + '"/>';
+  }
+
+  function annotate(svg, nowP, goalP, diff) {
+    if (!svg) return;
+    var a = build(nowP), b = build(goalP);
+    var d = diff || {};
+    var rows = [
+      { yy: a.y.sh, n: a.sh, g: b.sh, pct: Number(d.shoulder || 0) },
+      { yy: a.y.waist, n: a.waist, g: b.waist, pct: Number(d.waist || 0) },
+      { yy: a.y.hip, n: a.hip, g: b.hip, pct: Number(d.hip || 0) }
+    ];
+    var out = "";
+    rows.forEach(function (r) {
+      // 기준선
+      out += '<line x1="16" y1="' + f(r.yy) + '" x2="84" y2="' + f(r.yy) +
+        '" stroke="#8f9fb0" stroke-width="0.28" stroke-dasharray="1.5 1.4" opacity="0.85"/>';
+      if (Math.abs(r.pct) < 0.05) return;
+      var grow = r.pct > 0;
+      var color = grow ? ORANGE : MINT;
+      var real = Math.abs(r.g - r.n);
+      var vis = Math.max(real, 0.95);   // 아주 작은 차이도 보이도록 최소 표시 폭
+      var pad = (vis - real) / 2;
+      [1, -1].forEach(function (sign) {
+        var xn = 50 + sign * r.n, xg = 50 + sign * r.g;
+        var x1 = Math.min(xn, xg) - pad, x2 = Math.max(xn, xg) + pad;
+        out += '<rect x="' + f(x1) + '" y="' + f(r.yy - 1.6) + '" width="' + f(x2 - x1) +
+          '" height="3.2" rx="0.7" fill="' + color + '" opacity="0.5"/>';
+        var outSide = sign > 0 ? x2 + 1.15 : x1 - 1.15;
+        var dir = sign > 0 ? (grow ? 1 : -1) : (grow ? -1 : 1);
+        out += arrow(outSide, r.yy, dir, color);
+      });
+    });
+    svg.innerHTML = out;
+  }
+
   function lerp(a, b, t) { return a + (b - a) * t; }
 
   function mix(from, to, t) {
@@ -161,5 +247,5 @@
     raf = requestAnimationFrame(step);
   }
 
-  window.Avatar = { render: render, morph: morph, mix: mix, build: build };
+  window.Avatar = { render: render, morph: morph, mix: mix, build: build, annotate: annotate };
 })();

@@ -5,8 +5,8 @@
   "use strict";
 
   var CFG = window.APP_CONFIG;
-  var TIMES = [0, 4, 12, 26, 52];
-  var TIME_LABEL = ["현재", "4주", "12주", "6개월", "1년"];
+  var TIMES = [4, 12, 26, 52];
+  var TIME_LABEL = ["4주", "12주", "6개월", "1년"];
   var CAP12 = { waist: CFG.caps.waist, shoulder: CFG.caps.shoulder, hip: CFG.caps.hip };
   var CAPABS = { waist: 0.10, shoulder: 0.018, hip: 0.040 };
 
@@ -20,7 +20,7 @@
     files: [], source: null,
     scan: null, scanBusy: false, scanRun: false,
     rec: null, goal: null,
-    timeIdx: 0, lastParams: null,
+    timeIdx: 1, lastParams: null,
     effort: { freq: 3, diet: "80", sleep: "hi" },
     rating: 0, intent: null,
     selfState: "normal",
@@ -369,7 +369,9 @@
         '<div class="guide-line"><b>호흡</b><span>힘을 쓰며 내쉬고, 돌아오며 들이쉽니다. 숨을 참지 않습니다.</span></div>' +
         '<div class="guide-line warn"><b>주의</b><span>무게보다 자세가 먼저입니다. 마지막 1~2회를 남기고 세트를 끝내세요.</span></div>';
     } else {
-      html = '<div class="guide-meta"><span class="badge">' + esc(ex.cat) + '</span><span class="badge gray">' + esc(window.Exercises.envText(ex)) + '</span></div>' +
+      var fig = (window.ExerciseFigs) ? window.ExerciseFigs.forExercise(ex) : "";
+      html = (fig ? '<div class="guide-fig">' + fig + '</div>' : "") +
+        '<div class="guide-meta"><span class="badge">' + esc(ex.cat) + '</span><span class="badge gray">' + esc(window.Exercises.envText(ex)) + '</span></div>' +
         '<p class="guide-label">자세 3포인트</p>' +
         '<ol class="guide-cues">' + ex.cues.map(function (c) { return "<li>" + esc(c) + "</li>"; }).join("") + '</ol>' +
         '<div class="guide-line"><b>호흡</b><span>' + esc(ex.breath) + '</span></div>' +
@@ -1922,18 +1924,23 @@
     renderMuscle();
   }
 
-  /* ---------- STEP 5 · 지금 ↔ 12주 후 ---------- */
+  /* ---------- STEP 5 · 지금 ↔ 목표(시점 선택) ---------- */
   function renderBA() {
     if (!S.scan || !S.scan.metrics || !S.goal || !window.Avatar) return;
     var m = S.scan.metrics;
+    var idx = clamp(Number(S.timeIdx) || 0, 0, TIMES.length - 1);
+    var weeks = TIMES[idx];
+    var label = TIME_LABEL[idx];
     var now = { shoulderFrac: m.shoulderFrac, waistFrac: m.waistFrac, hipFrac: m.hipFrac, legRatio: m.legRatio, cva: m.cva };
-    var goal = paramsAt(12);
+    var goal = paramsAt(weeks);
     window.Avatar.render($("baGhost"), now, null, { ghost: true });
     window.Avatar.render($("baGoal"), goal, S.faceURL);
     window.Avatar.render($("baSideNow"), now, null, { ghost: true });
     window.Avatar.render($("baSideGoal"), goal, S.faceURL);
+    if ($("baSideGoalLabel")) $("baSideGoalLabel").textContent = label + " 후";
+    if ($("bodyTitle")) $("bodyTitle").textContent = "지금 ↔ " + label + " 후";
 
-    var dS = deltaAt("shoulder", 12) * 100, dW = deltaAt("waist", 12) * 100, dH = deltaAt("hip", 12) * 100;
+    var dS = deltaAt("shoulder", weeks) * 100, dW = deltaAt("waist", weeks) * 100, dH = deltaAt("hip", weeks) * 100;
     function badge(pos, name, v, invert, targetPct) {
       var abs = Math.abs(v), tgt = Math.abs(targetPct || 0);
       var reached = tgt > 0.05 && abs >= tgt * 0.95;
@@ -1947,9 +1954,16 @@
       badge("h", "하체", dH, false, Math.abs(tg.hip || 0) * 100);
     if ($("baBadges")) $("baBadges").innerHTML = badgesHTML;
     if ($("baBadgesSide")) $("baBadgesSide").innerHTML = badgesHTML;
+
+    /* 어꺠·허리·골반 보조선 + 차이 음영 + 방향 화살표 */
+    if (window.Avatar.annotate) {
+      window.Avatar.annotate($("baDiff"), now, goal, { shoulder: dS, waist: -dW, hip: dH });
+    }
+
     var overlay = S.baMode !== "side";
     $("baOverlay").hidden = !overlay;
     $("baSide").hidden = overlay;
+    if ($("baBadges")) $("baBadges").hidden = !overlay;
     if ($("baBadgesSide")) $("baBadgesSide").hidden = overlay;
     qsa("#baMode .seg").forEach(function (x) {
       var on = (x.dataset.val === "side") === !overlay;
@@ -1957,8 +1971,8 @@
     });
     if ($("baNote")) {
       $("baNote").innerHTML = (overlay
-        ? "회색 점선이 지금, 진한 그림이 12주 후입니다."
-        : "왼쪽이 지금, 오른쪽이 12주 후입니다.") +
+        ? "회색 점선이 지금, 진한 그림이 " + label + " 후입니다. 가로 점선·음영·화살표는 같은 높이에서 달라진 폭과 방향을 표시합니다."
+        : "왼쪽이 지금, 오른쪽이 " + label + " 후입니다.") +
         ' <span class="ba-key"><i class="k-down"></i>감소 <i class="k-up"></i>증가 <i class="k-done"></i>목표 도달</span>';
     }
   }
@@ -1968,9 +1982,11 @@
     var box = $("bodyStatWindow");
     if (!box || !S.scan || !S.goal || !window.MultiSport) return;
     var st = window.MultiSport.stats({ sports: orderedSports(), main: S.sportMain, sessions: S.sessions, equal: S.equalSplit, goal: S.goal });
-    var m = S.scan.metrics, g = paramsAt(12);
+    var idx = clamp(Number(S.timeIdx) || 0, 0, TIMES.length - 1);
+    var weeks = TIMES[idx];
+    var m = S.scan.metrics, g = paramsAt(weeks);
     var swr0 = m.shoulderFrac / m.waistFrac, swr1 = g.shoulderFrac / g.waistFrac;
-    var dS = deltaAt("shoulder", 12) * 100, dW = deltaAt("waist", 12) * 100, dH = deltaAt("hip", 12) * 100;
+    var dS = deltaAt("shoulder", weeks) * 100, dW = deltaAt("waist", weeks) * 100, dH = deltaAt("hip", weeks) * 100;
     function seg(n) {
       return [0, 1, 2].map(function (i) { return '<i class="' + (i < n ? "on" : "") + '"></i>'; }).join("");
     }
@@ -1986,7 +2002,7 @@
       '<div><span>하체 폭</span><b class="num ' + (dH > 0.05 ? "up" : "keep") + '">' + (dH > 0.05 ? "+" + dH.toFixed(1) + "%" : "유지") + '</b></div>' +
       '</div>';
     box.innerHTML = rows;
-    if ($("statLv")) $("statLv").textContent = S.goal.code + " · 12주 목표";
+    if ($("statLv")) $("statLv").textContent = S.goal.code + " · " + TIME_LABEL[idx] + " 목표";
   }
 
   /* ---------- 오늘 자극 부위 미니 실루엣 (Hevy식) ---------- */
@@ -2057,7 +2073,18 @@
 
     if (!S.bound5) {
       S.bound5 = true;
-      $("timeSlider").addEventListener("input", function () { S.timeIdx = Number(this.value); renderTimeline(); });
+      $("timeSlider").addEventListener("input", function () {
+        S.timeIdx = Number(this.value); renderTimeline(); renderBA();
+      });
+      if ($("baWhen")) {
+        $("baWhen").addEventListener("click", function (e) {
+          var b = e.target.closest("[data-when]"); if (!b) return;
+          var idx = TIMES.indexOf(Number(b.dataset.when));
+          if (idx < 0) return;
+          S.timeIdx = idx;
+          renderTimeline(); renderBA();
+        });
+      }
       ["selFreq", "selDiet", "selSleep"].forEach(function (id) {
         $(id).addEventListener("change", function () {
           S.effort.freq = Number($("selFreq").value);
@@ -2169,46 +2196,48 @@
     $("selSleep").value = S.effort.sleep;
   }
 
-  function renderTimeline(initial) {
-    var i = S.timeIdx, t = TIMES[i];
-    var params = paramsAt(t);
-    var svg = $("avatar");
-    if (initial || !S.lastParams) window.Avatar.render(svg, params, S.faceURL);
-    else if (S.lastParams) window.Avatar.morph(svg, S.lastParams, params, S.faceURL, t === 0 ? 400 : 650);
-    S.lastParams = params;
+  function renderTimeline() {
+    var i = clamp(Number(S.timeIdx) || 0, 0, TIMES.length - 1);
+    S.timeIdx = i;
+    var t = TIMES[i];
 
+    if ($("timeSlider")) $("timeSlider").value = String(i);
     qsa("#timeTicks span").forEach(function (s, k) { s.classList.toggle("on", k === i); });
+    qsa("#baWhen .chip").forEach(function (c) {
+      var on = Number(c.dataset.when) === t;
+      c.classList.toggle("active", on);
+      c.setAttribute("aria-checked", on ? "true" : "false");
+    });
 
+    if (!S.scan || !S.scan.metrics) return;
     var m = S.scan.metrics;
     var swrNow = m.swr || (m.shoulderFrac / m.waistFrac);
     var swrT = (m.shoulderFrac * (1 + deltaAt("shoulder", t))) / (m.waistFrac * (1 - deltaAt("waist", t)));
     var dW = deltaAt("waist", t) * 100, dS = deltaAt("shoulder", t) * 100, dH = deltaAt("hip", t) * 100;
 
-    $("timeReadout").innerHTML =
-      '<div><span class="k">SWR</span><span class="v num">' + swrT.toFixed(2) + '</span><span class="tiny">현재 ' + swrNow.toFixed(2) + '</span></div>' +
-      '<div><span class="k">허리 폭</span><span class="v num">' + (dW > 0.05 ? "−" + dW.toFixed(1) + "%" : "0%") + '</span><span class="tiny">현재 대비</span></div>' +
-      '<div><span class="k">엉덩이 폭</span><span class="v num">' + (dH > 0.05 ? "+" + dH.toFixed(1) + "%" : (dS > 0.05 ? "+" + dS.toFixed(1) + "%" : "0%")) + '</span><span class="tiny">현재 대비</span></div>';
+    if ($("timeReadout")) {
+      $("timeReadout").innerHTML =
+        '<div><span class="k">SWR</span><span class="v num">' + swrT.toFixed(2) + '</span><span class="tiny">현재 ' + swrNow.toFixed(2) + '</span></div>' +
+        '<div><span class="k">허리 폭</span><span class="v num">' + (dW > 0.05 ? "−" + dW.toFixed(1) + "%" : "0%") + '</span><span class="tiny">현재 대비</span></div>' +
+        '<div><span class="k">엉덩이 폭</span><span class="v num">' + (dH > 0.05 ? "+" + dH.toFixed(1) + "%" : "0%") + '</span><span class="tiny">현재 대비</span></div>';
+    }
 
     var note;
-    if (i === 0) note = "이번 기록이 기준선입니다. 같은 조건에서 다시 찍은 값과 비교할 때 의미가 생깁니다.";
-    else if (i === 1) note = (dW + dH) < 0.6
-      ? "4주 변화는 측정 오차 안입니다. 눈에 잘 띄지 않는 것이 정상입니다."
-      : "4주는 측정 오차의 2배 이내 — 아직 눈에 잘 띄지 않습니다.";
-    else if (i === 2) note = "허리 폭 −" + dW.toFixed(1) + "% — 옷핏으로 체감되는 크기입니다. 12주 상한을 넘지 않습니다.";
-    else if (i === 3) note = "SWR " + swrT.toFixed(2) + " — 6개월 지점입니다. 이후 값은 밴드(±30%)로만 봅니다.";
+    if (t <= 4) note = "4주 변화는 측정 오차 안입니다. 눈에 잘 띄지 않는 것이 정상입니다.";
+    else if (t <= 12) note = "허리 폭 −" + dW.toFixed(1) + "% — 옷핏으로 체감되는 크기입니다. 12주 상한을 넘지 않습니다.";
+    else if (t <= 26) note = "SWR " + swrT.toFixed(2) + " — 6개월 지점입니다. 이후 값은 밴드(±30%)로만 봅니다.";
     else note = "1년 값은 체지방 여지에 따라 달라집니다. 단일 숫자가 아니라 밴드로만 보세요.";
-
-    $("timeNote").textContent = note;
+    if ($("timeNote")) $("timeNote").textContent = note;
 
     var k = K();
-    $("effortBadge").textContent = "K " + k.toFixed(2);
+    if ($("effortBadge")) $("effortBadge").textContent = "K " + k.toFixed(2);
     var weeks = 12 / k;
     var arr;
     if (weeks > 52) arr = "이 조합에서는 1년 이상 걸립니다. 기간을 늘리거나 목표를 낮추는 쪽을 권합니다.";
     else if (weeks > 16) arr = "예상 도달 약 " + Math.round(weeks) + "주 — 12주 목표보다 늦습니다. 빈도나 식단을 올리면 앞당겨집니다.";
     else if (weeks < 10) arr = "예상 도달 약 " + Math.round(weeks) + "주 — 12주보다 " + Math.round(12 - weeks) + "주 빠릅니다. 이 이상은 회복·부상 위험으로 더 빨라지지 않습니다.";
     else arr = "예상 도달 약 " + Math.round(weeks) + "주 — 12주 기준과 같습니다.";
-    $("arrivalText").textContent = arr + " (목표: " + S.goal.name + ")";
+    if ($("arrivalText")) $("arrivalText").textContent = arr + (S.goal ? " (목표: " + S.goal.name + ")" : "");
   }
 
   function questState() {

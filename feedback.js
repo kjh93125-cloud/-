@@ -14,7 +14,7 @@
     skip: "촬영 없이(자기 기록)",
     fallback: "간이 모드"
   };
-  var SELF = { lean: "마른 편", normal: "보통", fat: "체지방 감량이 먼저", muscle: "근육·볼륨을 키우고 싶음" };
+  var SELF = { lean: "마른 편", normal: "보통", fat: "살이 좀 붙은 편", muscle: "근육이 잡힌 편" };
   var PERF = { up: "늘었음", same: "그대로", down: "줄었음" };
   var COND = { good: "좋음", ok: "보통", bad: "무거움" };
 

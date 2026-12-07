@@ -12,7 +12,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="styles.css?v=0.2.0">
+<link rel="stylesheet" href="styles.css?v=0.2.1">
 </head>
 <body>
 <div class="app" id="appShell">
@@ -344,8 +344,8 @@
           <div class="chips cols2" id="selfChips" role="radiogroup" aria-label="지금 내 상태">
             <button type="button" class="chip" data-val="lean" role="radio" aria-checked="false">마른 편</button>
             <button type="button" class="chip active" data-val="normal" role="radio" aria-checked="true">보통</button>
-            <button type="button" class="chip" data-val="fat" role="radio" aria-checked="false">체지방 감량이 먼저</button>
-            <button type="button" class="chip" data-val="muscle" role="radio" aria-checked="false">근육·볼륨을 키우고 싶음</button>
+            <button type="button" class="chip" data-val="fat" role="radio" aria-checked="false">살이 좀 붙은 편</button>
+            <button type="button" class="chip" data-val="muscle" role="radio" aria-checked="false">근육이 잡힌 편</button>
           </div>
           <button type="button" class="btn btn-outline" id="btnSkipScan" style="margin-top:12px">촬영 건너뛰고 그림으로 고르기 →</button>
           <p class="tiny" style="margin-top:8px">건너뛰면 <b>지금 체형과 비슷한 그림</b>을 골라 출발선으로 삼습니다(예시 비율·측정값 아님). 나중에 언제든 스캔을 추가할 수 있습니다.</p>
@@ -522,7 +522,7 @@
         <p class="lead">내 비율로 만든 아바타입니다. 목표의 모양을 보여주는 미리보기이고, 결과를 보장하지 않습니다.</p>
         <div id="modeBanner"></div>
 
-        <div class="card ba-card">
+        <div class="card ba-card" id="bodyCompare">
           <div class="row between" style="gap:8px">
             <h3 class="card-title" style="margin:0">Before ↔ After</h3>
             <div class="segmented two compact" id="baMode" role="radiogroup" aria-label="비교 방식">
@@ -530,48 +530,36 @@
               <button type="button" class="seg" data-val="side" role="radio" aria-checked="false">나란히 비교</button>
             </div>
           </div>
+
+          <div class="ba-when">
+            <div class="chips four" id="baWhen" role="radiogroup" aria-label="비교 시점">
+              <button type="button" class="chip" data-when="4" role="radio" aria-checked="false">4주</button>
+              <button type="button" class="chip active" data-when="12" role="radio" aria-checked="true">12주</button>
+              <button type="button" class="chip" data-when="26" role="radio" aria-checked="false">6개월</button>
+              <button type="button" class="chip" data-when="52" role="radio" aria-checked="false">1년</button>
+            </div>
+            <input type="range" id="timeSlider" min="0" max="3" step="1" value="1" aria-label="비교 시점 슬라이더">
+            <div class="ticks" id="timeTicks"><span>4주</span><span class="on">12주</span><span>6개월</span><span>1년</span></div>
+          </div>
+
           <div class="ba-stage" id="baOverlay">
             <svg id="baGhost" class="ba-ghost" viewBox="0 0 100 100" role="img" aria-label="지금 체형 점선"></svg>
-            <svg id="baGoal" class="ba-solid" viewBox="0 0 100 100" role="img" aria-label="12주 후 목표 체형"></svg>
+            <svg id="baGoal" class="ba-solid" viewBox="0 0 100 100" role="img" aria-label="목표 체형"></svg>
+            <svg id="baDiff" class="ba-diff" viewBox="0 0 100 100" aria-hidden="true"></svg>
             <div class="ba-badges" id="baBadges"></div>
           </div>
           <div class="ba-side" id="baSide" hidden>
             <div class="ba-fig"><svg id="baSideNow" viewBox="0 0 100 100" role="img" aria-label="지금 체형"></svg><span>지금</span></div>
-            <div class="ba-fig"><svg id="baSideGoal" viewBox="0 0 100 100" role="img" aria-label="12주 후 목표 체형"></svg><span>12주 후</span></div>
+            <div class="ba-fig"><svg id="baSideGoal" viewBox="0 0 100 100" role="img" aria-label="목표 체형"></svg><span id="baSideGoalLabel">12주 후</span></div>
           </div>
           <div class="ba-badges-row" id="baBadgesSide" hidden></div>
           <p class="tiny" id="baNote" style="margin:10px 0 0">회색 점선이 지금, 진한 그림이 12주 후입니다.</p>
-        </div>
 
-        <div class="card stat-window">
-          <div class="row between">
-            <h3 class="card-title" style="margin:0">캐릭터 스탯</h3>
-            <span class="badge" id="statLv">12주 목표</span>
-          </div>
-          <div id="bodyStatWindow"></div>
-        </div>
-
-        <div class="card">
-          <div class="row between">
-            <h3 class="card-title" style="margin:0">4주 ~ 1년 타임라인</h3>
-            <span class="badge" id="effortBadge">K 1.00</span>
-          </div>
-          <div class="avatar-stage" style="margin-top:12px">
-            <svg id="avatar" viewBox="0 0 100 100" role="img" aria-label="내 비율로 만든 체형 아바타 미리보기"></svg>
-            <span class="preview-label">미리보기 · 보장하지 않음</span>
-            <span class="angle-label">정면</span>
-          </div>
-          <div class="timeline">
-            <input type="range" id="timeSlider" min="0" max="4" step="1" value="0" aria-label="시점">
-            <div class="ticks" id="timeTicks">
-              <span class="on">현재</span><span>4주</span><span>12주</span><span>6개월</span><span>1년</span>
-            </div>
-          </div>
           <div class="readout" id="timeReadout"></div>
           <p class="time-note" id="timeNote"></p>
 
           <details class="acc" style="margin-top:12px">
-            <summary>노력 가속 · 도달 시기 <span class="acc-ic" aria-hidden="true">▾</span></summary>
+            <summary>노력 보정 · 도달 시기 <span class="badge gray" id="effortBadge">K 1.00</span> <span class="acc-ic" aria-hidden="true">▾</span></summary>
             <div class="acc-body">
               <div class="field"><label for="selFreq">주 운동 빈도</label>
                 <select id="selFreq"><option value="1">주 1회</option><option value="2">주 2회</option><option value="3" selected>주 3회</option><option value="4">주 4회</option><option value="5">주 5회</option></select>
@@ -585,6 +573,14 @@
               <div class="notice"><span aria-hidden="true">⏱</span><span id="arrivalText">도달 시기를 계산합니다.</span></div>
             </div>
           </details>
+
+          <div class="ba-stats">
+            <div class="row between" style="margin-top:18px">
+              <h3 class="card-title" style="margin:0">변화 수치 · 캐릭터 스탯</h3>
+              <span class="badge" id="statLv">12주 목표</span>
+            </div>
+            <div id="bodyStatWindow"></div>
+          </div>
         </div>
 
         <details class="acc card" style="padding:16px 18px">
@@ -864,15 +860,16 @@
   </div>
 </div>
 
-<script src="config.js?v=0.2.0"></script>
-<script src="exercises.js?v=0.2.0"></script>
-<script src="analysis.js?v=0.2.0"></script>
-<script src="recommend.js?v=0.2.0"></script>
-<script src="multisport.js?v=0.2.0"></script>
-<script src="avatar.js?v=0.2.0"></script>
-<script src="quests.js?v=0.2.0"></script>
-<script src="progress.js?v=0.2.0"></script>
-<script src="feedback.js?v=0.2.0"></script>
-<script src="app.js?v=0.2.0"></script>
+<script src="config.js?v=0.2.1"></script>
+<script src="exercises.js?v=0.2.1"></script>
+<script src="exercise-figs.js?v=0.2.1"></script>
+<script src="analysis.js?v=0.2.1"></script>
+<script src="recommend.js?v=0.2.1"></script>
+<script src="multisport.js?v=0.2.1"></script>
+<script src="avatar.js?v=0.2.1"></script>
+<script src="quests.js?v=0.2.1"></script>
+<script src="progress.js?v=0.2.1"></script>
+<script src="feedback.js?v=0.2.1"></script>
+<script src="app.js?v=0.2.1"></script>
 </body>
 </html>

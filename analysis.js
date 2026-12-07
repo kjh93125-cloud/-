@@ -600,7 +600,7 @@
     }
     m.waistFrac = Math.round((m.shoulderFrac / m.swr) * 1000) / 1000;
 
-    var label = { lean: "마른 편", normal: "보통", fat: "체지방 감량이 먼저", muscle: "근육·볼륨을 키우고 싶음" }[s];
+    var label = { lean: "마른 편", normal: "보통", fat: "살이 좀 붙은 편", muscle: "근육이 잡힌 편" }[s];
     return {
       mode: "skip",
       picks: A.targets.map(function (t) {
