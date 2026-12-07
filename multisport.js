@@ -95,6 +95,14 @@
     return on.join(" · ") + (off.length ? " · " + off.join("·") + " 0" : "");
   }
 
+  // 받침에 맞춰 '은/는'을 고릅니다.
+  function josa(word) {
+    var s = String(word || "");
+    var c = s.charCodeAt(s.length - 1);
+    if (c >= 0xac00 && c <= 0xd7a3) return ((c - 0xac00) % 28) ? "은" : "는";
+    return "은";
+  }
+
   function solutions(o) {
     o = o || {};
     var list = order(o.sports || [], o.main);
@@ -115,7 +123,9 @@
       detail: "주 " + n + "회는 그대로 두고, 4주를 두 블록으로 나눠 우선 종목을 번갈아 둡니다. 한 주에 다 넣으려다 둘 다 어중간해지는 문제를 없앱니다.",
       weekly: ["1·3주 — " + allocText(even), "2·4주 — " + allocText(odd)],
       monthly: ["1주 " + allocText(even), "2주 " + allocText(odd), "3주 " + allocText(even), "4주 " + allocText(odd)],
-      effect: "4주 동안 " + list.map(label).join("·") + " 모두 주 " + n + "회씩 총 " + (n * 2) + "회를 채웁니다. 주간 계획은 그대로라 달력에 옮기기 쉽습니다."
+      effect: "4주 동안 " + even.filter(function (s) { return s.sessions > 0; }).map(function (s) {
+        return s.label + " 주 " + s.sessions + "회 × 2주 = " + (s.sessions * 2) + "회";
+      }).join(" · ") + " — 주간 계획은 그대로라 달력에 옮기기 쉽습니다."
     });
 
     // ② 2종목 집중
@@ -126,10 +136,10 @@
       id: "focus2",
       title: "2종목 집중",
       short: "지금은 1순위 + 1개만",
-      detail: "이번 4주는 1순위와 보조 1종목에만 세션을 넣고, " + (parked.length ? parked.join("·") + "은(는) 다음 블록으로 미룹니다." : "세 번째 종목은 넣지 않습니다."),
+      detail: "이번 4주는 1순위와 보조 1종목에만 세션을 넣습니다." + (parked.length ? " 나머지(" + parked.join("·") + ")는 다음 블록으로 미룹니다." : " 세 번째 종목은 넣지 않습니다."),
       weekly: ["매주 — " + allocText(focus)],
       monthly: ["1~4주 동일 — " + allocText(focus)],
-      effect: "종목당 세션이 확보돼 " + two.map(label).join("·") + " 모두 '유지' 이상이 됩니다. " + (parked.length ? parked.join("·") + "은(는) 4주 뒤 블록에서 가져갑니다." : "종목을 더 늘리려면 총 세션을 먼저 늘리세요.")
+      effect: "종목당 세션이 확보돼 " + two.map(label).join("·") + " 모두 '유지' 이상이 됩니다." + (parked.length ? " 나머지 " + parked.join("·") + josa(parked[parked.length - 1]) + " 4주 뒤 블록에서 가져갑니다." : " 종목을 더 늘리려면 총 세션을 먼저 늘리세요.")
     });
 
     // ③ 하루 +10분

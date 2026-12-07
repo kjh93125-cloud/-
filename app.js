@@ -1182,6 +1182,16 @@
       var b = e.target.closest("[data-ex]"); if (!b) return;
       addExerciseToRows(b.dataset.ex);
       openGuide(b.dataset.ex);
+      if ($("exSearch")) $("exSearch").value = "";
+      this.hidden = true;
+      this.innerHTML = "";
+    });
+    // 바깥을 누르면 자동완성 목록이 닫힙니다.
+    document.addEventListener("click", function (e) {
+      var t = e.target;
+      if (t && t.closest && (t.closest(".ex-search") || t.closest(".ac-wrap"))) return;
+      if ($("exResults")) $("exResults").hidden = true;
+      qsa("#customRows .ac-list").forEach(function (l) { l.hidden = true; });
     });
     $("customRows").addEventListener("input", function (e) {
       var t = e.target.closest("[data-ri]"); if (!t) return;
