@@ -1,0 +1,526 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<meta name="description" content="체형스캔 베타 — 영상·사진을 폰 안에서만 분석해 비율을 기록하고, 어울리는 방향과 12주 퀘스트를 미리 보는 지인 테스트용 웹앱입니다.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="체형스캔 BETA">
+<title>체형스캔 BETA · 내 기록과 목표 미리보기</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">◨</span>
+      <span>체형스캔 <span class="beta">BETA</span></span>
+    </div>
+    <div class="row" style="gap:10px">
+      <span class="step-count" id="stepCount">1 / 6</span>
+      <button class="ghost" id="btnReset" type="button">처음부터</button>
+    </div>
+  </header>
+  <div class="progress" aria-hidden="true"><i id="progressFill"></i></div>
+
+  <main id="main">
+
+    <!-- ================= STEP 1 ================= -->
+    <section class="step active" id="step1" data-step="1" aria-labelledby="s1title">
+      <p class="eyebrow">STEP 1 · 프로필 &amp; 동의</p>
+      <h1 class="h1" id="s1title">기준선을 만들 준비</h1>
+      <p class="lead">이번 기록은 평가가 아니라 기준선입니다. 같은 조건에서 다시 찍은 값과 비교할 때 의미가 생깁니다.</p>
+
+      <div class="card">
+        <div class="field">
+          <span class="field-label">성별</span>
+          <div class="segmented" id="genderSeg" role="radiogroup" aria-label="성별">
+            <button type="button" class="seg active" data-val="male" role="radio" aria-checked="true">남성</button>
+            <button type="button" class="seg" data-val="female" role="radio" aria-checked="false">여성</button>
+          </div>
+          <p class="hint">여성 프로필에서만 F형(바디라인 특화)이 열립니다. 남성 프로필에는 표시되지 않습니다.</p>
+        </div>
+
+        <div class="grid2">
+          <div class="field">
+            <label for="height">키 (cm)</label>
+            <input id="height" type="number" inputmode="numeric" min="130" max="210" step="1" value="175">
+          </div>
+          <div class="field">
+            <label for="weight">현재 체중 (kg)</label>
+            <input id="weight" type="number" inputmode="decimal" min="35" max="160" step="0.1" value="72">
+          </div>
+        </div>
+        <p class="hint" id="bmiHint">BMI 23.5 · 기록용 참고값입니다(체지방률은 계산하지 않습니다).</p>
+
+        <div class="field" style="margin-top:16px">
+          <span class="field-label">주종목</span>
+          <div class="chips cols3" id="sportChips" role="radiogroup" aria-label="주종목">
+            <button type="button" class="chip active" data-val="none" role="radio" aria-checked="true">없음</button>
+            <button type="button" class="chip" data-val="swim" role="radio" aria-checked="false">수영</button>
+            <button type="button" class="chip" data-val="run" role="radio" aria-checked="false">러닝</button>
+            <button type="button" class="chip" data-val="golf" role="radio" aria-checked="false">골프·라켓</button>
+            <button type="button" class="chip" data-val="weight" role="radio" aria-checked="false">웨이트</button>
+          </div>
+          <p class="hint">주종목을 고르면 D형(종목 특화)이 열리고, 간섭을 피하는 쪽으로 추천이 바뀝니다.</p>
+        </div>
+
+        <div class="field" style="margin-top:16px">
+          <span class="field-label">운동 수준</span>
+          <div class="segmented" id="levelSeg" role="radiogroup" aria-label="운동 수준" style="grid-auto-flow:row;grid-template-columns:1fr;gap:4px">
+            <button type="button" class="seg active" data-val="starter" role="radio" aria-checked="true">완전 처음(입문)</button>
+            <button type="button" class="seg" data-val="novice" role="radio" aria-checked="false">가끔 운동함(초보)</button>
+            <button type="button" class="seg" data-val="inter" role="radio" aria-checked="false">주 2회+ 꾸준히 함(중급)</button>
+          </div>
+          <p class="hint">입문은 기구 없이 가장 가벼운 동작부터, 중급은 볼륨을 더 얹어 설계합니다.</p>
+        </div>
+
+        <div class="field" style="margin-top:16px">
+          <span class="field-label">운동 환경 <span class="badge gray" style="font-weight:700">복수 선택</span></span>
+          <div class="chips cols2" id="envChips" role="group" aria-label="운동 환경">
+            <button type="button" class="chip active" data-val="home" aria-pressed="true">집(맨몸/홈트)</button>
+            <button type="button" class="chip" data-val="gym" aria-pressed="false">헬스장</button>
+            <button type="button" class="chip" data-val="pool" aria-pressed="false">수영장</button>
+            <button type="button" class="chip" data-val="outdoor" aria-pressed="false">야외(러닝·걷기)</button>
+          </div>
+          <p class="hint">처음 고른 곳을 '주 환경'으로 씁니다. 고른 곳의 기구·공간에 맞는 동작만 퀘스트에 나옵니다.</p>
+        </div>
+
+        <div class="field" style="margin-top:16px">
+          <span class="field-label">주 운동 가능 횟수</span>
+          <div class="stepper" id="sessStep">
+            <button type="button" data-d="-1" aria-label="줄이기">−</button>
+            <span class="val num" id="sessVal">주 3회</span>
+            <button type="button" data-d="1" aria-label="늘리기">+</button>
+          </div>
+          <p class="hint">세션 수는 퀘스트 난이도와 도달 시기를 정하는 입력입니다(주 5회에서 멈춥니다).</p>
+        </div>
+
+        <div class="field" style="margin-top:16px">
+          <span class="field-label">1회 운동 가능 시간</span>
+          <div class="segmented three" id="timeSeg" role="radiogroup" aria-label="1회 운동 가능 시간">
+            <button type="button" class="seg" data-val="20" role="radio" aria-checked="false">20분 압축</button>
+            <button type="button" class="seg active" data-val="40" role="radio" aria-checked="true">40분 표준</button>
+            <button type="button" class="seg" data-val="60" role="radio" aria-checked="false">60분+ 집중</button>
+          </div>
+          <p class="hint">고른 시간에 맞춰 웜업·본운동 세트 수를 자동으로 줄이거나 늘립니다.</p>
+        </div>
+      </div>
+
+      <div class="card privacy">
+        <div class="privacy-icon" aria-hidden="true">🔒</div>
+        <div>
+          <h3>영상·사진은 서버로 전송되지 않습니다</h3>
+          <p>분석은 이 폰의 브라우저 안에서만 실행됩니다. 원본 영상·사진은 업로드·저장되지 않고, 이 화면을 닫으면 모두 사라집니다.</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <label class="check" for="consentMain">
+          <input type="checkbox" id="consentMain">
+          <span>체형·체중 등 <b>건강 관련 정보를 이 기기 안에서만 분석</b>하는 데 동의합니다. (필수)</span>
+        </label>
+        <p class="tiny" style="margin-top:10px">결과는 기록·비교용이며 의료 목적이 아닙니다. 통증이 계속되면 의료기관 상담을 권합니다.</p>
+      </div>
+
+      <div class="card">
+        <div class="row between">
+          <div>
+            <h3 class="card-title">얼굴 아바타 매핑 <span class="badge opt">선택</span></h3>
+            <p class="hint">켜지 않아도 모든 기능을 그대로 씁니다.</p>
+          </div>
+          <label class="switch" aria-label="얼굴 아바타 매핑">
+            <input type="checkbox" id="faceToggle">
+            <span></span>
+          </label>
+        </div>
+        <div id="faceBox" hidden style="margin-top:6px">
+          <p class="tiny">얼굴 사진은 이 기기 안에서 아바타 그림에만 쓰고, 서버 전송·저장·AI 학습은 하지 않습니다. 끄면 바로 메모리에서 지워집니다. <span class="tag">[7-2-C]</span></p>
+          <input type="file" id="faceFile" accept="image/*" capture="user">
+          <div class="row" id="facePreviewRow" hidden style="margin-top:10px">
+            <img id="facePreview" alt="얼굴 썸네일 미리보기" width="52" height="52" style="width:52px;height:52px;border-radius:50%;object-fit:cover;border:2px solid #fff;box-shadow:0 2px 8px rgba(16,24,40,.18)">
+            <span class="tiny">기기 메모리에만 있습니다. <button type="button" class="ghost" id="faceClear" style="padding:2px 4px;font-size:11px">지우기</button></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= STEP 2 ================= -->
+    <section class="step" id="step2" data-step="2" aria-labelledby="s2title">
+      <p class="eyebrow">STEP 2 · 촬영 가이드</p>
+      <h1 class="h1" id="s2title">영상 한 개면 충분합니다</h1>
+      <p class="lead">15~20초 회전 영상(기본) 또는 정지 사진 1~5장. 앱이 5각도를 자동으로 골라냅니다.</p>
+
+      <div class="card">
+        <h3 class="card-title">이렇게 찍어 주세요</h3>
+        <ul class="guide-list" style="margin-top:12px">
+          <li><span class="guide-num">1</span><div><b>후면 1x 카메라</b><span>0.5x 초광각·디지털 줌은 쓰지 않습니다(가장자리 왜곡·화질 손실).</span></div></li>
+          <li><span class="guide-num">2</span><div><b>발끝까지 전신</b><span>머리 위 여유 10~15% + 발가락 끝까지. 성인 기준 보통 1.8~2.2m, 그 안에서 최대한 멀리.</span></div></li>
+          <li><span class="guide-num">3</span><div><b>높이 1.0m(배꼽)</b><span>눈높이에 두면 상체가, 바닥에 두면 하체가 과대하게 잡힙니다.</span></div></li>
+          <li><span class="guide-num">4</span><div><b>세로 · 인물이 화면 높이 95% 이상</b><span>인물모드·HDR·플래시 끔, AE/AF 고정, 수평계 초록.</span></div></li>
+          <li><span class="guide-num">5</span><div><b>팔은 몸에서 10~15°</b><span>겨드랑이·허리 실루엣이 붙지 않게. 같은 트렁크·맨발, 날숨 끝에 3초 정지.</span></div></li>
+        </ul>
+        <div class="spec">
+          <div><b>회전 영상</b><span>한 방향으로 천천히 360°, 4초에 90°, 2바퀴</span></div>
+          <div><b>정지 사진</b><span>정면 · 좌 45° · 좌 90° · 후면 · 우 45°</span></div>
+        </div>
+      </div>
+
+      <div class="card" id="splitCard">
+        <div class="row between">
+          <h3 class="card-title" style="margin:0">공간이 좁을 때</h3>
+          <span class="badge warn">대안 순서</span>
+        </div>
+        <p class="notice ok" id="splitHomeNote" hidden style="margin-top:10px"><span aria-hidden="true">🏠</span><span><b>집(원룸·좁은 방)</b>을 고르셨습니다. 발끝까지 한 번에 안 들어오면 <b>상·하체 분할 2회 촬영</b>이 가장 정확합니다. 아래 1순위 방법을 그대로 쓰세요.</span></p>
+        <ul class="guide-list" style="margin-top:12px">
+          <li><span class="guide-num">1</span><div><b>상·하체 분할 2회 촬영</b><span>① 머리~허벅지 중간 ② 허리~발끝, 같은 자리에서 같은 거리. 전신 1회가 안 되면 이 방법이 정답입니다.</span></div></li>
+          <li><span class="guide-num">2</span><div><b>0.5x 초광각</b><span>트렌드 비교 전용. 절대값·비율 계산에는 쓰지 않습니다.</span></div></li>
+          <li><span class="guide-num">3</span><div><b>센터 고정 촬영 존</b><span>발 위치·카메라 높이·조명이 고정된 곳(추후 피트플레이스 센터).</span></div></li>
+        </ul>
+        <p class="notice warn" style="margin-top:12px">머리나 발끝이 잘린 채 찍으면 신장 기준이 없어져 비율이 무효가 됩니다. 그럴 때는 분할 촬영으로 다시 찍어 주세요.</p>
+      </div>
+
+      <div class="card" style="border-color:#f7d9a0;background:linear-gradient(180deg,#fffdf6,#fff)">
+        <div class="row between">
+          <h3 class="card-title" style="margin:0">몸 촬영이 부담되나요?</h3>
+          <span class="badge warn">촬영 없이 체험</span>
+        </div>
+        <p class="hint" style="margin-bottom:10px">사진·영상 없이도 추천 → 아바타 → 퀘스트 → 후기까지 그대로 볼 수 있습니다. 지금 상태와 가장 가까운 것을 하나 골라 주세요.</p>
+        <div class="chips cols2" id="selfChips" role="radiogroup" aria-label="지금 내 상태">
+          <button type="button" class="chip" data-val="lean" role="radio" aria-checked="false">마른 편</button>
+          <button type="button" class="chip active" data-val="normal" role="radio" aria-checked="true">보통</button>
+          <button type="button" class="chip" data-val="fat" role="radio" aria-checked="false">체지방 감량이 먼저</button>
+          <button type="button" class="chip" data-val="muscle" role="radio" aria-checked="false">근육·볼륨을 키우고 싶음</button>
+        </div>
+        <button type="button" class="btn btn-outline" id="btnSkipScan" style="margin-top:12px">촬영 건너뛰고 바로 시작하기 →</button>
+        <p class="tiny" style="margin-top:8px">건너뛰면 이 입력으로 계산한 <b>예시 비율</b>로 진행합니다(측정값 아님). 나중에 언제든 스캔을 추가할 수 있습니다.</p>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">영상·사진 올리기</h3>
+        <p class="hint" style="margin-bottom:10px">올린 파일은 이 브라우저 밖으로 나가지 않습니다.</p>
+        <label class="btn btn-outline" for="mediaInput" style="margin-bottom:0">📷 영상 또는 사진 선택</label>
+        <input type="file" id="mediaInput" accept="video/*,image/*" multiple style="display:none">
+        <p class="tiny" id="fileStatus" style="margin-top:10px">아직 선택한 파일이 없습니다.</p>
+        <div class="btn-row" style="margin-top:12px">
+          <button type="button" class="btn btn-primary" id="btnDemo">샘플 데모로 바로 체험하기</button>
+        </div>
+        <p class="tiny" style="margin-top:8px">샘플 데모는 예시 프로필로 계산한 화면입니다. 내 몸의 측정값이 아니라 UI와 결과 흐름을 끝까지 보는 용도입니다.</p>
+      </div>
+
+      <div class="notice">
+        <span aria-hidden="true">ℹ️</span>
+        <span>분석은 기기 안에서 실행됩니다. 처음 한 번은 포즈 엔진(약 9MB)을 내려받기 때문에 Wi‑Fi에서 10초 안팎 걸릴 수 있습니다.</span>
+      </div>
+    </section>
+
+    <!-- ================= STEP 3 ================= -->
+    <section class="step" id="step3" data-step="3" aria-labelledby="s3title">
+      <p class="eyebrow">STEP 3 · 온디바이스 분석</p>
+      <h1 class="h1" id="s3title">5각도를 고르는 중</h1>
+
+      <div class="card">
+        <div class="scan-hero">
+          <div class="scan-ring" id="scanRing" style="--p:0%"><i id="scanPct">0%</i></div>
+          <h2 class="scan-title" id="scanTitle">준비 중</h2>
+          <p class="scan-sub" id="scanSub">포즈 엔진을 불러옵니다.</p>
+          <ul class="checklist" id="scanList">
+            <li data-k="load"><span class="dot">✓</span>포즈 엔진 준비(MediaPipe, 온디바이스)</li>
+            <li data-k="frames"><span class="dot">✓</span>프레임 샘플링</li>
+            <li data-k="pose"><span class="dot">✓</span>포즈 추정·각도 판별</li>
+            <li data-k="select"><span class="dot">✓</span>5각도 선별·품질 확인</li>
+            <li data-k="measure"><span class="dot">✓</span>비율 계측</li>
+          </ul>
+        </div>
+        <div class="frames" id="frameGrid" aria-label="선별된 프레임"></div>
+        <p class="tiny" id="frameNote" style="margin-top:8px"></p>
+      </div>
+
+      <div id="gateCard"></div>
+
+      <div class="notice" id="engineNotice" hidden>
+        <span aria-hidden="true">⚠️</span>
+        <span id="engineNoticeText"></span>
+      </div>
+    </section>
+
+    <!-- ================= STEP 4 ================= -->
+    <section class="step" id="step4" data-step="4" aria-labelledby="s4title">
+      <p class="eyebrow">STEP 4 · 기록 리포트</p>
+      <div id="modeBanner"></div>
+      <h1 class="h1" id="s4title">이번 기록이 기준선입니다</h1>
+      <p class="lead">절대 cm는 쓰지 않습니다. 같은 조건에서 다시 찍은 값과의 비율·추세만 봅니다.</p>
+
+      <div class="card">
+        <div class="row between" style="margin-bottom:4px">
+          <h3 class="card-title" style="margin:0">비율 기록</h3>
+          <span class="badge gray" id="reliabilityBadge">신뢰도 —</span>
+        </div>
+        <div class="metric-grid" id="metricGrid"></div>
+        <p class="hint" id="reliabilityLine"></p>
+        <p class="tiny" id="reliabilityNote" style="margin-top:6px"></p>
+      </div>
+
+      <div class="desk-grid">
+        <div class="col">
+          <h2 class="h2" style="margin-top:6px">1순위 추천</h2>
+          <article class="card rec-primary" id="recPrimary"></article>
+
+          <h3 class="sec">대안 방향</h3>
+          <div class="alt" id="recAlts"></div>
+        </div>
+
+        <div class="col">
+          <h3 class="sec" style="margin-top:6px">6종 카탈로그 · 최종 목표 선택</h3>
+          <div class="cat" id="catalog"></div>
+          <p class="tiny" style="margin-top:10px">추천은 AI가 제안한 것이고, 코치(마스터님)가 확인·수정할 수 있습니다. 선택 전에는 퀘스트가 만들어지지 않습니다.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= STEP 5 ================= -->
+    <section class="step" id="step5" data-step="5" aria-labelledby="s5title">
+      <p class="eyebrow">STEP 5 · 미리보기 &amp; 퀘스트</p>
+      <h1 class="h1" id="s5title"><span id="goalName">목표</span> 방향으로</h1>
+      <p class="lead">내 비율로 만든 아바타에 목표를 입혀 봅니다. 이 화면은 <b>목표의 모양</b>을 보여주는 미리보기이고, 결과를 보장하지 않습니다.</p>
+      <p class="hint" id="modeNote" style="margin:-8px 0 14px"></p>
+
+      <div class="desk-grid">
+        <div class="col">
+          <div class="card">
+            <div class="avatar-stage">
+              <svg id="avatar" viewBox="0 0 100 100" role="img" aria-label="내 비율로 만든 체형 아바타 미리보기"></svg>
+              <span class="preview-label">미리보기 · 보장하지 않음</span>
+              <span class="angle-label">정면</span>
+            </div>
+            <div class="timeline">
+              <input type="range" id="timeSlider" min="0" max="4" step="1" value="0" aria-label="시점">
+              <div class="ticks" id="timeTicks">
+                <span class="on">현재</span><span>4주</span><span>12주</span><span>6개월</span><span>1년</span>
+              </div>
+            </div>
+            <div class="readout" id="timeReadout"></div>
+            <p class="time-note" id="timeNote"></p>
+          </div>
+
+          <div class="card">
+            <div class="row between">
+              <h3 class="card-title" style="margin:0">노력 가속</h3>
+              <span class="badge" id="effortBadge">K 1.00</span>
+            </div>
+            <p class="hint" style="margin-bottom:12px">빈도·식단·수면을 올리면 도달 시기가 앞당겨집니다. 상한을 넘는 표시는 막아 둡니다.</p>
+            <div class="field">
+              <label for="selFreq">주 운동 빈도</label>
+              <select id="selFreq">
+                <option value="1">주 1회</option>
+                <option value="2">주 2회</option>
+                <option value="3" selected>주 3회</option>
+                <option value="4">주 4회</option>
+                <option value="5">주 5회</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="selDiet">식단 준수율</label>
+              <select id="selDiet">
+                <option value="0">0%</option>
+                <option value="50">50%</option>
+                <option value="80" selected>80%</option>
+                <option value="100">100%</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="selSleep">수면</label>
+              <select id="selSleep">
+                <option value="hi" selected>7시간 이상</option>
+                <option value="mid">6~7시간</option>
+                <option value="lo">6시간 미만</option>
+              </select>
+            </div>
+            <div class="notice" style="margin-top:4px">
+              <span aria-hidden="true">⏱</span>
+              <span id="arrivalText">도달 시기를 계산합니다.</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="col">
+          <div class="card">
+            <div class="row between">
+              <h3 class="card-title" style="margin:0">퀘스트 · Stage 1~3</h3>
+              <span class="badge gray">메인 + 일일</span>
+            </div>
+            <div class="row between" style="margin:10px 0 0;gap:8px">
+              <span class="tiny" style="white-space:nowrap">1회 운동 시간</span>
+              <select id="selSessionMin" aria-label="1회 운동 시간" style="width:auto;padding:8px 30px 8px 10px;font-size:12px;border-radius:10px">
+                <option value="20">20분 압축</option>
+                <option value="40" selected>40분 표준</option>
+                <option value="60">60분+ 집중</option>
+              </select>
+            </div>
+            <p class="hint" style="margin:6px 0 12px">운동표 대신 단계로 줍니다. 미달은 벌이 아니라 조정입니다.</p>
+            <div id="questStages"></div>
+
+            <div class="row between">
+              <h4 style="margin:18px 0 8px;font-size:13.5px">오늘의 퀘스트 <span class="badge gray" id="dailyCount" style="margin-left:4px">0/0</span></h4>
+            </div>
+            <div id="dailyList"></div>
+            <p class="tiny" style="margin-top:8px">통증이 있으면 그 부위 퀘스트는 멈추고 대체 동작으로 바꿉니다. 지속되면 의료기관 상담을 권합니다.</p>
+          </div>
+
+          <div class="card" id="customCard">
+            <h3 class="card-title">내 방식대로 바꾸기</h3>
+            <p class="hint">추천 루틴을 그대로 써도 되고, 본인 방식으로 바꿔도 됩니다. 위 <b>1~3단계(웜업·가동성)</b>는 그대로 두고 <b>본운동만</b> 바꿉니다. 바꾸면 코치 관점의 보완점만 알려 드리고, 결정은 본인이 합니다.</p>
+            <button type="button" class="btn btn-outline btn-sm" id="btnCustomToggle" style="margin-top:6px">내 방식대로 루틴 직접 수정/입력하기</button>
+            <div id="customPanel" hidden style="margin-top:12px">
+              <div id="customRows" class="custom-rows"></div>
+              <button type="button" class="ghost" id="btnCustomAdd" style="padding:6px 4px;font-size:12.5px;color:#0f766e;font-weight:800">+ 동작 추가</button>
+              <div class="btn-row" style="margin-top:10px">
+                <button type="button" class="btn btn-outline btn-sm" id="btnReview">코치 검토받기</button>
+                <button type="button" class="btn btn-dark btn-sm" id="btnCustomGo">이대로 진행 &amp; 결과 기록</button>
+              </div>
+              <div id="reviewBox" style="margin-top:12px"></div>
+              <div id="customResult" hidden style="margin-top:14px;border-top:1px dashed #e4e9f0;padding-top:14px">
+                <p class="field-label">오늘 해 본 결과는 어땠나요?</p>
+                <div class="chips" id="perfChips" role="radiogroup" aria-label="수행능력 변화">
+                  <button type="button" class="chip" data-val="up">늘었음</button>
+                  <button type="button" class="chip active" data-val="same">그대로</button>
+                  <button type="button" class="chip" data-val="down">줄었음</button>
+                </div>
+                <div class="chips" id="condChips" role="radiogroup" aria-label="컨디션" style="margin-top:8px">
+                  <button type="button" class="chip" data-val="good">컨디션 좋음</button>
+                  <button type="button" class="chip active" data-val="ok">보통</button>
+                  <button type="button" class="chip" data-val="bad">무거움</button>
+                </div>
+                <input type="text" id="customNote" placeholder="메모 (선택) · 예: 마지막 세트 힘들었음" style="margin-top:10px">
+                <button type="button" class="btn btn-primary" id="btnSaveCustom" style="margin-top:10px">기록 저장</button>
+                <p class="tiny" style="margin-top:8px">저장한 기록은 베타 피드백·학습 데이터로 후기 리포트에 함께 담깁니다.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="row between">
+              <h3 class="card-title" style="margin:0">맛보기 칭호</h3>
+              <span class="badge warn">첫 7일</span>
+            </div>
+            <div class="titles" id="titleBox"></div>
+            <p class="tiny" style="margin-top:10px">칭호는 노력·기록 계열만 있습니다. 체형·외모·체중 칭호는 만들지 않습니다.</p>
+          </div>
+
+          <div class="card">
+            <div class="row between">
+              <h3 class="card-title" style="margin:0">랭크전 미리보기</h3>
+              <span class="badge gray" id="rankBadge">잠김 · D+0/28</span>
+            </div>
+            <p class="hint" style="margin:6px 0 0">1~4주는 일반 모드 — '어제의 나'와만 비교하고 티어를 보여주지 않습니다.</p>
+            <div class="rank-track">
+              <div class="track"><span>수행 기록</span><div class="bar"><i style="width:8%"></i></div><span class="num">0/2회</span></div>
+              <div class="track"><span>성실 기록</span><div class="bar"><i class="b2" style="width:4%"></i></div><span class="num">0%</span></div>
+            </div>
+            <p class="notice" style="margin-top:12px">4주 뒤 <b>랭크전 해금</b> · 수행/출석 이중 랭크로 열립니다. 체형·외모 순위는 영구 제외이고, 리그 셀이 30명 미만이면 순위를 숨깁니다.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= STEP 6 ================= -->
+    <section class="step" id="step6" data-step="6" aria-labelledby="s6title">
+      <p class="eyebrow">STEP 6 · 베타 후기</p>
+      <h1 class="h1" id="s6title">쓰면서 어땠나요?</h1>
+      <p class="lead">마스터님께 바로 전달할 수 있게 정리해 드립니다. 이름·연락처는 적지 않아도 됩니다.</p>
+
+      <div class="card">
+        <span class="field-label">만족도</span>
+        <div class="stars" id="stars" role="radiogroup" aria-label="만족도 5점">
+          <button type="button" class="star" data-v="1" aria-label="1점">★</button>
+          <button type="button" class="star" data-v="2" aria-label="2점">★</button>
+          <button type="button" class="star" data-v="3" aria-label="3점">★</button>
+          <button type="button" class="star" data-v="4" aria-label="4점">★</button>
+          <button type="button" class="star" data-v="5" aria-label="5점">★</button>
+        </div>
+        <p class="rating-text" id="ratingText">별을 눌러 주세요</p>
+      </div>
+
+      <div class="card">
+        <div class="field">
+          <label for="fbGood">가장 좋았던 점</label>
+          <textarea id="fbGood" placeholder="예: 올린 영상이 서버로 안 간다는 게 믿음이 갔다 / 시간 슬라이더가 재밌었다"></textarea>
+        </div>
+        <div class="field">
+          <label for="fbBad">불편했던 점 · 이상했던 점</label>
+          <textarea id="fbBad" placeholder="예: 촬영이 어려웠다 / 결과 숫자가 무슨 뜻인지 모르겠다 / 느리다"></textarea>
+        </div>
+        <div class="field">
+          <span class="field-label">실제로 출시되면 쓸 것 같나요?</span>
+          <div class="radio-row" id="useRow" role="radiogroup" aria-label="사용 의향">
+            <button type="button" class="chip" data-val="yes" role="radio" aria-checked="false">쓸 것 같아요</button>
+            <button type="button" class="chip" data-val="maybe" role="radio" aria-checked="false">모르겠어요</button>
+            <button type="button" class="chip" data-val="no" role="radio" aria-checked="false">안 쓸 것 같아요</button>
+          </div>
+        </div>
+        <div class="grid2">
+          <div class="field"><label for="fbName">이름 (선택)</label><input id="fbName" type="text" placeholder="닉네임도 좋아요"></div>
+          <div class="field"><label for="fbContact">연락처 (선택)</label><input id="fbContact" type="text" placeholder="카톡 ID 등"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row between" style="margin-bottom:8px">
+          <h3 class="card-title" style="margin:0">보낼 내용 미리보기</h3>
+          <button type="button" class="ghost" id="btnRefreshPreview" style="font-size:11.5px">새로고침</button>
+        </div>
+        <p class="preview-note" id="fbPreview">후기를 입력하면 여기에 정리됩니다.</p>
+      </div>
+
+      <div class="card">
+        <div class="btn-row">
+          <button type="button" class="btn btn-primary" id="btnShare">카톡으로 보내기</button>
+          <button type="button" class="btn btn-outline" id="btnCopy">복사</button>
+        </div>
+        <button type="button" class="btn btn-dark" id="btnSend" hidden style="margin-top:10px">설정된 곳으로 보내기</button>
+        <p class="hint" id="fbSendState">복사한 뒤 카톡에 붙여넣어 마스터님께 보내 주세요.</p>
+      </div>
+
+      <div class="notice">
+        <span aria-hidden="true">🔐</span>
+        <span>입력한 후기는 이 브라우저에 저장되지 않습니다. 보내기 전까지는 어디에도 전송되지 않습니다.</span>
+      </div>
+    </section>
+  </main>
+
+  <div class="actionbar">
+    <div class="inner">
+      <div class="row" style="gap:8px">
+        <button class="btn btn-outline" id="ctaBack" type="button" aria-label="이전 단계" style="width:auto;flex:0 0 auto;padding:16px 18px">←</button>
+        <button class="btn btn-primary" id="ctaMain" type="button">다음: 촬영 가이드</button>
+      </div>
+      <p class="hint-line" id="ctaHint"></p>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<div class="sheet" id="sheet" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <h3 id="sheetTitle">안내</h3>
+    <div id="sheetBody"></div>
+    <button class="btn btn-outline" id="sheetClose" type="button" style="margin-top:16px">닫기</button>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script src="analysis.js"></script>
+<script src="recommend.js"></script>
+<script src="avatar.js"></script>
+<script src="quests.js"></script>
+<script src="feedback.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+{
+  "name": "체형스캔 BETA",
+  "short_name": "체형스캔",
+  "description": "영상·사진을 폰 안에서만 분석해 비율을 기록하고 목표 방향을 미리 보는 베타 웹앱",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#eef2f6",
+  "theme_color": "#0f766e",
+  "lang": "ko",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
