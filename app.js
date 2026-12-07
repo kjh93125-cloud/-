@@ -982,10 +982,13 @@
 
     renderBanner();
     renderMetrics();
+    prepFigures();
 
     var p = S.rec.primary;
     $("recPrimary").innerHTML =
-      '<div class="rec-head"><div><span class="rec-rank">1순위 추천</span>' +
+      '<div class="rec-head">' +
+      figHTML(p, "lg") +
+      '<div class="rec-copy"><span class="rec-rank">1순위 추천</span>' +
       '<h3 class="rec-title">' + p.code + ". " + p.name + '</h3>' +
       '<p class="rec-sub">' + p.tag + " · " + p.desc + '</p></div>' +
       '<span class="badge">AI 제안</span></div>' +
@@ -1000,11 +1003,14 @@
 
     $("recAlts").innerHTML = S.rec.alts.map(function (a) {
       return '<button type="button" class="alt-card" data-pick="' + a.id + '">' +
-        '<span class="t"><span>' + a.code + ". " + a.name + '</span><span class="badge gray">' + a.tag + '</span></span>' +
-        '<span class="d">' + a.why.why + '</span></button>';
+        figHTML(a, "sm") +
+        '<span class="alt-body"><span class="t"><span>' + a.code + ". " + a.name + '</span><span class="badge gray">' + a.tag + '</span></span>' +
+        '<span class="d">' + a.why.why + '</span></span></button>';
     }).join("");
 
     renderCatalog();
+    paintFigures($("recPrimary"));
+    paintFigures($("recAlts"));
     renderMulti();
 
     if (!S.bound4) {
@@ -1075,6 +1081,55 @@
     }
   }
 
+  /* ---------- STEP 4 · 체형을 그림으로 (현재 흐린 회색 + 12주 후 색) ---------- */
+  function figBase() {
+    var m = S.scan && S.scan.metrics ? S.scan.metrics : null;
+    if (!m) return null;
+    return {
+      shoulderFrac: m.shoulderFrac, waistFrac: m.waistFrac, hipFrac: m.hipFrac,
+      legRatio: m.legRatio, cva: m.cva
+    };
+  }
+
+  function figTarget(goal) {
+    var base = figBase();
+    if (!base || !goal || !goal.target) return base;
+    var t = goal.target;
+    return {
+      shoulderFrac: base.shoulderFrac * (1 + (Number(t.shoulder) || 0)),
+      waistFrac: base.waistFrac * (1 + (Number(t.waist) || 0)),
+      hipFrac: base.hipFrac * (1 + (Number(t.hip) || 0)),
+      legRatio: base.legRatio, cva: base.cva
+    };
+  }
+
+  var FIG = { now: null, goals: {} };
+
+  function prepFigures() {
+    FIG.now = figBase();
+    FIG.goals = {};
+    if (!S.rec) return;
+    S.rec.all.forEach(function (g) { FIG.goals[g.id] = figTarget(g); });
+  }
+
+  function figHTML(goal, size) {
+    var cls = "fig-box" + (size ? " " + size : "");
+    if (!goal || !goal.id || !FIG.goals[goal.id]) return '<span class="' + cls + ' empty" aria-hidden="true">🔒</span>';
+    return '<span class="' + cls + '" aria-hidden="true">' +
+      '<svg class="fig-now" viewBox="0 0 100 100" data-fig="' + goal.id + '" data-var="now"></svg>' +
+      '<svg class="fig-next" viewBox="0 0 100 100" data-fig="' + goal.id + '" data-var="next"></svg>' +
+      '</span>';
+  }
+
+  function paintFigures(scope) {
+    if (!window.Avatar || !scope) return;
+    qsa("[data-fig]", scope).forEach(function (svg) {
+      var id = svg.getAttribute("data-fig");
+      var p = svg.getAttribute("data-var") === "now" ? FIG.now : FIG.goals[id];
+      if (p) window.Avatar.render(svg, p, null);
+    });
+  }
+
   function renderCatalog() {
     var items = [];
     var byId = {};
@@ -1083,25 +1138,27 @@
     ["A", "B", "C", "D", "E"].forEach(function (id) {
       var a = byId[id];
       if (id === "D" && !a) {
-        items.push({ id: "D", name: "종목 특화 · 수영/러닝/골프·라켓/웨이트", desc: "주종목을 고르면 열립니다. STEP 1에서 주종목을 선택하세요.", disabled: true });
+        items.push({ id: "D", name: "종목 특화 · 수영/러닝/골프·라켓/웨이트", desc: "주종목을 고르면 열립니다. STEP 1에서 주종목을 선택하세요.", disabled: true, goal: null });
         return;
       }
       if (!a) return;
-      items.push({ id: a.id, code: a.code, name: a.name, desc: a.why.why, tag: a.tag, rank: a.rank });
+      items.push({ id: a.id, code: a.code, name: a.name, desc: a.why.why, tag: a.tag, rank: a.rank, goal: a });
     });
     if (S.gender === "female" && byId.F) {
       var f = byId.F;
-      items.push({ id: f.id, code: f.code, name: f.name, desc: f.why.why, tag: f.tag, rank: f.rank });
+      items.push({ id: f.id, code: f.code, name: f.name, desc: f.why.why, tag: f.tag, rank: f.rank, goal: f });
     }
 
     $("catalog").innerHTML = items.map(function (it) {
       var sel = S.goal && S.goal.id === it.id;
       return '<button type="button" class="cat-item' + (sel ? " selected" : "") + '"' + (it.disabled ? " disabled" : "") + ' data-pick="' + it.id + '">' +
+        figHTML(it.goal, "md") +
         '<span class="radio"></span>' +
-        '<span><span class="t">' + (it.code ? it.code + ". " : "") + it.name +
+        '<span class="cat-body"><span class="t">' + (it.code ? it.code + ". " : "") + it.name +
         (it.rank === 1 ? '<span class="tagline">추천 1순위</span>' : "") + '</span>' +
         '<span class="d">' + it.desc + '</span></span></button>';
     }).join("");
+    paintFigures($("catalog"));
   }
 
   function pickHandler(e) {
