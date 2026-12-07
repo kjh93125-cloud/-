@@ -18,7 +18,8 @@
     scans: "fitplace.bodyscan.scans.v1",
     gear: "fitplace.bodyscan.gear.v1",
     injury: "fitplace.bodyscan.injury.v1",
-    ss: "fitplace.bodyscan.superset.v1"
+    ss: "fitplace.bodyscan.superset.v1",
+    routines: "fitplace.bodyscan.routines.v1"
   };
 
   function $(id) { return document.getElementById(id); }
@@ -944,6 +945,118 @@
   }
 
   /* ============================================================
+     076 — 내 루틴 여러 개 저장(최대 10)
+     ============================================================ */
+  var routines = read(KEY.routines, { v: 1, items: [], at: null });
+  if (!Array.isArray(routines.items)) routines.items = [];
+  var ROUTINE_MAX = 10;
+
+  function routineRowsNow() {
+    var S = state();
+    var rows = (S && S.custom && Array.isArray(S.custom.rows)) ? S.custom.rows : [];
+    return rows.map(function (r) {
+      return { name: String((r && r.name) || "").trim(), sets: String((r && r.sets) || "").trim() };
+    }).filter(function (r) { return r.name; });
+  }
+
+  function paintRoutines() {
+    var box = $("routineList");
+    if (!box) return;
+    if (!routines.items.length) {
+      box.innerHTML = '<div class="v060-empty">저장한 루틴이 없습니다. 지금 루틴에 이름을 붙여 저장해 두면 다음에 한 번에 불러옵니다.</div>';
+    } else {
+      box.innerHTML = routines.items.map(function (it) {
+        return '<div class="routine-row"><div style="min-width:0"><b>' + esc(it.name) + '</b>' +
+          '<small>' + it.rows.length + '종목 · ' + shortDate(it.at) + '</small></div>' +
+          '<span class="routine-btns"><button type="button" class="btn btn-outline btn-sm" data-routine-load="' + it.id + '">불러오기</button>' +
+          '<button type="button" class="btn btn-outline btn-sm" data-routine-del="' + it.id + '">삭제</button></span></div>';
+      }).join("");
+    }
+    var cnt = $("routineCount");
+    if (cnt) cnt.textContent = routines.items.length + "/" + ROUTINE_MAX;
+  }
+
+  function saveRoutine() {
+    var rows = routineRowsNow();
+    if (!rows.length) { toast("운동 이름을 먼저 넣어 주세요."); return; }
+    var input = $("routineName");
+    var name = String((input && input.value) || "").trim();
+    var n = routines.items.length;
+    if (!name) name = "내 루틴 " + (n + 1);
+    var exist = null;
+    routines.items.forEach(function (it) { if (it.name === name) exist = it; });
+    var item = { id: exist ? exist.id : "r" + Date.now(), name: name, rows: rows, at: new Date().toISOString() };
+    if (exist) {
+      exist.rows = rows; exist.at = item.at;
+      toast("'" + name + "' 루틴을 새 내용으로 바꿨습니다.");
+    } else {
+      if (routines.items.length >= ROUTINE_MAX) { toast("루틴은 최대 " + ROUTINE_MAX + "개까지 저장할 수 있습니다. 하나를 지우고 다시 저장해 주세요."); return; }
+      routines.items.unshift(item);
+      toast("'" + name + "' 루틴을 저장했습니다(" + routines.items.length + "/" + ROUTINE_MAX + ").");
+    }
+    routines.at = item.at;
+    write(KEY.routines, routines);
+    if (input) input.value = "";
+    paintRoutines();
+  }
+
+  function loadRoutine(id) {
+    var S = state();
+    var it = null;
+    routines.items.forEach(function (x) { if (x.id === id) it = x; });
+    if (!S || !it) return;
+    S.custom.rows = it.rows.map(function (r) { return { name: r.name, sets: r.sets || "" }; });
+    S.custom.started = false;
+    S.custom.done = false;
+    S.custom.review = null;
+    if (window.BS && window.BS.renderCustom) { try { window.BS.renderCustom(); } catch (e) { /* 무시 */ } }
+    toast("'" + it.name + "' 루틴을 불러왔습니다. 오늘 기록에 그대로 씁니다.");
+  }
+
+  function delRoutine(id) {
+    var it = null;
+    routines.items.forEach(function (x) { if (x.id === id) it = x; });
+    if (!it) return;
+    if (!confirm("'" + it.name + "' 루틴을 지울까요? 저장한 기록은 그대로 남습니다.")) return;
+    routines.items = routines.items.filter(function (x) { return x.id !== id; });
+    routines.at = new Date().toISOString();
+    write(KEY.routines, routines);
+    paintRoutines();
+    toast("루틴을 지웠습니다.");
+  }
+
+  function ensureRoutineCard() {
+    var rowsBox = $("customRows");
+    if (!rowsBox || $("routineBox")) return;
+    var box = el("div", "routine-box");
+    box.id = "routineBox";
+    box.innerHTML = '<div class="row between" style="gap:8px;margin-top:14px">' +
+        '<span class="field-label" style="margin:0">내 루틴 저장 <span class="badge gray" id="routineCount">0/' + ROUTINE_MAX + '</span></span>' +
+      '</div>' +
+      '<div class="routine-save"><input type="text" id="routineName" placeholder="루틴 이름 (예: 월요일 상체)" maxlength="24">' +
+      '<button type="button" class="btn btn-outline btn-sm" id="btnRoutineSave">저장</button></div>' +
+      '<div id="routineList" class="routine-list"></div>' +
+      '<p class="v060-note">최대 ' + ROUTINE_MAX + '개까지 이 기기에 저장합니다. 저장한 루틴은 [불러오기]로 오늘 기록에 바로 씁니다.</p>';
+    rowsBox.parentNode.insertBefore(box, rowsBox.nextSibling);
+    var sb = $("btnRoutineSave");
+    if (sb) sb.addEventListener("click", saveRoutine);
+    var name = $("routineName");
+    if (name) name.addEventListener("keydown", function (e) {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      saveRoutine();
+    });
+    var list = $("routineList");
+    if (list) list.addEventListener("click", function (e) {
+      var l = e.target.closest("[data-routine-load]");
+      if (l) { loadRoutine(l.dataset.routineLoad); return; }
+      var d = e.target.closest("[data-routine-del]");
+      if (d) delRoutine(d.dataset.routineDel);
+    });
+    paintRoutines();
+  }
+
+  /* ============================================================
      129 — 운동별 히스토리
      ============================================================ */
   function historyOf(name) {
@@ -1239,6 +1352,7 @@
     ensureScanCard();
     ensureInjuryCard();
     ensureLiveButton();
+    ensureRoutineCard();
     if (metrics()) { applyTune(true); }
     restoreInjury();
     onBodyTab();
@@ -1252,6 +1366,7 @@
       setTimeout(function () {
         if (name === "body") onBodyTab();
         if (name === "today") onTodayTab();
+        if (name === "record") ensureRoutineCard();
       }, 80);
     });
 
@@ -1312,6 +1427,7 @@
       render: renderScanCard
     },
     gear: { state: function () { return gear; }, allowed: gearAllowed, of: gearOf },
+    routines: { list: function () { return routines.items.slice(); }, save: saveRoutine, load: loadRoutine },
     injury: { state: function () { return inj; }, toggle: toggleInjury },
     superset: { on: function () { return ss.on; } },
     openHistory: openHistory,

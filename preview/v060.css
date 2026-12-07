@@ -135,3 +135,14 @@ li.ss-next { outline: 2px solid #93c5fd; outline-offset: 2px; border-radius: 12p
 
 /* ---------- 스캔 저장 토스트/배지 ---------- */
 .scan-saved { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; color: #0b5d55; }
+
+/* ---------- 076 내 루틴 저장 ---------- */
+.routine-box { border-top: 1px dashed #e4e9f0; padding-top: 12px; }
+.routine-save { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; margin-top: 8px; }
+.routine-save input { width: 100%; min-width: 0; padding: 9px 11px; font-size: 13px; }
+.routine-list { display: grid; gap: 6px; margin-top: 8px; }
+.routine-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid #e6ebf2; border-radius: 10px; background: #fbfcfe; }
+.routine-row b { display: block; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.routine-row small { display: block; font-size: 10.5px; color: #667085; }
+.routine-btns { display: flex; gap: 4px; }
+.routine-btns .btn { padding: 6px 8px; font-size: 11px; }

@@ -101,6 +101,9 @@ def patch_app(js):
             """return '<li class="' + liCls + '" data-item="' + key + '" data-main="1"' + wtAttrs + '>'""",
             """/*@v060:site*/ return '<li class="' + liCls + '" data-item="' + key + '" data-main="1" data-site="' + esc(d.site || "") + '" data-ex="' + esc(d.name) + '"' + wtAttrs + '>'""",
             "app/site2")
+    if "renderCustom: renderCustom" not in js and "renderStep5: renderStep5," in js:
+        js = js.replace("renderQuests: renderQuests, renderToday: renderToday, renderStep5: renderStep5,",
+                        "renderQuests: renderQuests, renderToday: renderToday, renderStep5: renderStep5, renderCustom: renderCustom,")
     if "@v060:scan" in js:
         return js
 

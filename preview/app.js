@@ -3723,7 +3723,7 @@
   window.BS = {
     S: S, toast: toast, goOnb: goOnb, goTab: goTab, startRest: startRest,
     renderBA: renderBA, renderTimeline: renderTimeline, renderBodyStats: renderBodyStats,
-    renderQuests: renderQuests, renderToday: renderToday, renderStep5: renderStep5,
+    renderQuests: renderQuests, renderToday: renderToday, renderStep5: renderStep5, renderCustom: renderCustom,
     saveOnboarding: saveOnboarding, profile: profile, bmi: bmi, paramsAt: paramsAt,
     TIMES: TIMES, TIME_LABEL: TIME_LABEL
   };
