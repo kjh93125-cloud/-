@@ -215,13 +215,15 @@
     else { pcts = [0.40, 0.55, 0.72, 0.85]; reps = [8, 5, 3, 1]; }
     if (!load) return [];
     var w = load.kg, out = [], last = 0, st = warmStep(load);
-    if (load.kind === "barbell" && w >= 22.5) {
+    if (load.kind === "barbell" && w > 20) {
       out.push({ kg: 20, reps: 8, note: "빈 봉으로 자세 확인" });
       last = 20;
     }
     for (var i = 0; i < pcts.length; i++) {
       var kg = Math.max(load.min, Math.round(w * pcts[i] / st) * st);
-      if (kg >= w || kg <= last) continue;
+      if (kg >= w) continue;
+      // 바로 앞 단계와 붙어 있으면(예: 빈 봉 20kg 다음 20.5kg) 건너뜁니다.
+      if (last > 0 && kg - last < Math.max(2, st)) continue;
       out.push({ kg: kg, reps: reps[i] });
       last = kg;
     }
