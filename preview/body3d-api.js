@@ -11,6 +11,14 @@
   var viewer = null, mounting = null, status = "idle", lastCompare = null, lastGender = null;
   var anim = null, animMounting = null;
 
+  /* 모듈도 앱과 같은 캐시버스팅 쿼리를 붙여 불러옵니다(?v=0.4.0 등).
+     이렇게 해야 새 버전을 올렸을 때 브라우저가 옛 모듈을 쓰지 않습니다. */
+  var SELF = (document.currentScript && document.currentScript.src) || location.href;
+  var QS = SELF.indexOf("?") >= 0 ? SELF.slice(SELF.indexOf("?")) : "";
+  function modUrl(name) {
+    try { return new URL(name + QS, SELF).href; } catch (e) { return name + QS; }
+  }
+
   function note(el, msg, cls) {
     if (!el) return;
     var box = el.querySelector(".b3d-note");
@@ -44,7 +52,7 @@
       if (mounting) return mounting;
       status = "loading";
       note(el, "3D 체형을 불러오는 중…");
-      mounting = import("./body3d.js").then(function (mod) {
+      mounting = import(modUrl("body3d.js")).then(function (mod) {
         return mod.createViewer(el, Object.assign({
           gender: lastGender || "male",
           params: lastCompare && lastCompare.now,
@@ -92,7 +100,7 @@
           return a;
         });
       }
-      animMounting = import("./anim3d.js").then(function (mod) {
+      animMounting = import(modUrl("anim3d.js")).then(function (mod) {
         return mod.createAnim(el, { pattern: pattern });
       }).then(function (a) {
         anim = a;
