@@ -27,14 +27,14 @@
   border: 1px solid var(--line);
   touch-action: none;
 }
-.b3d-canvas { display: block; width: 100%; height: 380px; touch-action: none; cursor: grab; }
+.b3d-canvas { display: block; width: 100%; height: 420px; touch-action: none; cursor: grab; }
 .b3d-canvas:active { cursor: grabbing; }
 .b3d-loading {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px;
   font-size: 12.5px; color: var(--sub); background: linear-gradient(180deg, #f4f8fa, #e8eef3);
   transition: opacity .3s ease; pointer-events: none;
 }
-.b3d-loading.done { opacity: 0; }
+.b3d-loading.done { opacity: 0; visibility: hidden; }
 .b3d-loading span {
   width: 14px; height: 14px; border-radius: 50%;
   border: 2px solid #cfe0e4; border-top-color: var(--brand-2); animation: b3dspin .9s linear infinite;

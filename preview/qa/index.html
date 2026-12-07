@@ -176,9 +176,9 @@
       if (!o1.bad.length) pass(label + " 오늘 탭 가로 넘침 0"); else fail(label + " 오늘 탭 넘침", o1.bad.join(" | "));
 
       /* 체형 탭 */
-      var bodyTab = d.querySelector('[data-tab="body"]');
+      var bodyTab = d.querySelector('#tabbar [data-tab="body"]');
       if (bodyTab) bodyTab.click();
-      await sleep(2200);
+      await sleep(3000);
       var o2 = overflow(f, w);
       if (!o2.bad.length) pass(label + " 체형 탭 가로 넘침 0"); else fail(label + " 체형 탭 넘침", o2.bad.join(" | "));
       var st = ww.Body3D ? ww.Body3D.status() : "none";
@@ -188,7 +188,7 @@
       if (d.querySelector("#body3dStage .b3d-views")) pass(label + " 시점/줌 버튼"); else fail(label + " 3D 버튼 없음");
 
       /* 운동 교체 시트 */
-      var tabToday = d.querySelector('[data-tab="today"]');
+      var tabToday = d.querySelector('#tabbar [data-tab="today"]');
       if (tabToday) tabToday.click();
       await sleep(400);
       var swapBtn = d.querySelector("[data-swap]");
@@ -202,10 +202,10 @@
       }
 
       /* 자세 가이드 3D */
-      var guideBtn = d.querySelector("[data-guide]");
+      var guideBtn = d.querySelector("#dailyList li[data-main] [data-guide]") || d.querySelector("[data-guide]");
       if (guideBtn) {
         guideBtn.click();
-        await sleep(1400);
+        await sleep(2200);
         var g = d.getElementById("guide");
         var gc = d.querySelector("#guide3d canvas");
         if (g && !g.hidden) pass(label + " 자세 가이드 열림"); else fail(label + " 가이드 미동작");
@@ -215,7 +215,7 @@
       }
 
       /* 기록 탭 */
-      var recTab = d.querySelector('[data-tab="record"]');
+      var recTab = d.querySelector('#tabbar [data-tab="record"]');
       if (recTab) recTab.click();
       await sleep(500);
       var o3 = overflow(f, w);

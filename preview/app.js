@@ -621,17 +621,28 @@
     try { localStorage.setItem(SWAP_KEY, JSON.stringify(map || {})); } catch (e) { /* 저장 실패 무시 */ }
   }
 
-  /* 같은 부위(카테고리) · 같은 환경에서 대체 운동 후보 */
+  /* 같은 동작 패턴 → 같은 부위 → 같은 환경 순으로 대체 후보를 고릅니다.
+     (기구 점유 시 "지금 자리에서 바로 할 수 있는" 운동을 우선) */
   function swapAlternatives(name, env) {
-    var ex = window.Exercises ? window.Exercises.find(name) : null;
-    var cat = ex ? ex.cat : "";
-    var out = [];
-    (window.Exercises ? window.Exercises.list() : []).forEach(function (x) {
-      if (!x || x.name === name) return;
-      if (/웜업|쿨다운|정리/.test(x.name)) return;
-      if (cat && x.cat !== cat) return;
-      if (env && x.env && x.env.length && x.env.indexOf(env) < 0) return;
-      out.push(x);
+    var E = window.Exercises;
+    if (!E) return [];
+    var F = window.ExerciseFigs;
+    var ex = E.find(name);
+    var pat = (F && ex) ? F.patternOf(ex) : "";
+    var pool = E.list().filter(function (x) {
+      if (!x || x.name === name) return false;
+      if (/웜업|쿨다운|정리|메인 리프트/.test(x.name)) return false;
+      if (env && x.env && x.env.length && x.env.indexOf(env) < 0) return false;
+      return true;
+    });
+    var byPat = (F && pat) ? pool.filter(function (x) { return F.patternOf(x) === pat; }) : [];
+    var byCat = ex ? pool.filter(function (x) { return x.cat === ex.cat; }) : [];
+    var out = byPat.length >= 2 ? byPat : (byCat.length >= 2 ? byCat : pool);
+    var rank = { dumbbell: 0, machine: 1, bodyweight: 2, barbell: 3 };
+    out.sort(function (a, b) {
+      var ka = window.Weights ? window.Weights.classify(a.name, env).kind : "";
+      var kb = window.Weights ? window.Weights.classify(b.name, env).kind : "";
+      return (rank[ka] == null ? 4 : rank[ka]) - (rank[kb] == null ? 4 : rank[kb]);
     });
     return out.slice(0, 8);
   }

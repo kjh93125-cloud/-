@@ -224,6 +224,7 @@ export async function createViewer(container, opts) {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 30);
+  const FIT_DIST = 3.75;
   const target = new THREE.Vector3(0, 0.02, 0);
 
   const hemi = new THREE.HemisphereLight(0xffffff, 0x8fa3b5, 1.15);
@@ -244,7 +245,7 @@ export async function createViewer(container, opts) {
     muscle: 0.35,
     az: VIEWS.iso.az,
     pol: VIEWS.iso.pol,
-    dist: 3.5,
+    dist: 3.75,
     autoRotate: false,
     dirty: true,
     ready: false
@@ -301,20 +302,25 @@ export async function createViewer(container, opts) {
     return l;
   });
 
+  function pct(arr, p) {
+    if (!arr.length) return 0;
+    const a = arr.slice().sort((x, y) => x - y);
+    return a[Math.min(a.length - 1, Math.max(0, Math.round((a.length - 1) * p)))];
+  }
+
+  /* 가이드 링 — 팔·손 같은 돌출부를 빼고 몸통 둘레만 잡습니다(80/20 분위). */
   function applyRing(ring, height) {
     const pos = geoSolid.getAttribute("position").array;
-    let rx = 0, rzMin = Infinity, rzMax = -Infinity, found = 0;
+    const xs = [], zs = [];
     for (let i = 0; i < pos.length; i += 3) {
-      const y = pos[i + 1];
-      if (Math.abs(y - height) > 0.02) continue;
-      const ax = Math.abs(pos[i]);
-      if (ax > rx) rx = ax;
-      if (pos[i + 2] < rzMin) rzMin = pos[i + 2];
-      if (pos[i + 2] > rzMax) rzMax = pos[i + 2];
-      found++;
+      if (Math.abs(pos[i + 1] - height) > 0.025) continue;
+      if (Math.abs(pos[i]) > 0.30) continue;          // 팔·손 제외
+      xs.push(Math.abs(pos[i])); zs.push(pos[i + 2]);
     }
-    if (!found || !isFinite(rzMin)) { ring.visible = false; return; }
+    if (xs.length < 8) { ring.visible = false; return; }
     ring.visible = true;
+    const rx = pct(xs, 0.82);
+    const rzMin = pct(zs, 0.06), rzMax = pct(zs, 0.94);
     const cz = (rzMin + rzMax) / 2, rz = Math.max(0.02, (rzMax - rzMin) / 2);
     const seg = 72, arr = new Float32Array(seg * 3);
     for (let i = 0; i < seg; i++) {
@@ -344,7 +350,7 @@ export async function createViewer(container, opts) {
 
   function resize() {
     const w = Math.max(180, wrap.clientWidth || container.clientWidth || 300);
-    const h = Math.max(240, o.height || Math.round(w * 1.32));
+    const h = Math.max(300, Math.min(520, o.height || Math.round(w * 1.18)));
     renderer.setSize(w, h, false);
     canvas.style.height = h + "px";
     camera.aspect = w / h;
@@ -414,7 +420,7 @@ export async function createViewer(container, opts) {
 
   wrap.addEventListener("click", (e) => {
     const v = e.target.closest("[data-view]");
-    if (v) { const view = VIEWS[v.dataset.view]; state.az = view.az; state.pol = view.pol; state.dist = 3.5; placeCamera(); return; }
+    if (v) { const view = VIEWS[v.dataset.view]; state.az = view.az; state.pol = view.pol; state.dist = FIT_DIST; placeCamera(); return; }
     const z = e.target.closest("[data-zoom]");
     if (z) { state.dist = clamp(state.dist * (z.dataset.zoom === "in" ? 0.86 : 1.16), 1.6, 7); placeCamera(); return; }
     if (e.target.closest("[data-shot]")) {
@@ -462,7 +468,9 @@ export async function createViewer(container, opts) {
   resize();
   updateMeshes();
   ghostMesh.visible = ghostInner.visible = state.ghost;
-  wrap.querySelector(".b3d-loading").classList.add("done");
+  const loading = wrap.querySelector(".b3d-loading");
+  loading.classList.add("done");
+  setTimeout(() => { loading.style.display = "none"; }, 400);
   state.ready = true;
   raf = requestAnimationFrame(frame);
 
