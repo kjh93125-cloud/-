@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>v0.4.0 preview QA</title>
+<style>
+  body { font: 13px/1.55 -apple-system, "Segoe UI", system-ui, sans-serif; margin: 0; padding: 16px 18px 60px; color: #101828; background: #f6f8fa; }
+  h1 { font-size: 17px; margin: 0 0 4px; }
+  p.hint { color: #667085; margin: 0 0 14px; }
+  h2 { font-size: 14px; margin: 22px 0 8px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  button { font: inherit; font-weight: 700; border: 1px solid #d0d7e2; background: #fff; border-radius: 8px; padding: 7px 11px; cursor: pointer; }
+  button.primary { background: #0f766e; border-color: #0f766e; color: #fff; }
+  #out { background: #0b1418; color: #c9f2e9; border-radius: 12px; padding: 12px 14px; font: 12px/1.6 ui-monospace, Menlo, monospace; white-space: pre-wrap; min-height: 80px; }
+  .pass { color: #6ee7b7; } .fail { color: #fca5a5; } .info { color: #93c5fd; }
+  .frames { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-start; }
+  .frame-box { background: #fff; border: 1px solid #e4e9f0; border-radius: 12px; padding: 8px; }
+  .frame-box b { display: block; font-size: 11px; color: #667085; margin-bottom: 6px; }
+  iframe { border: 1px solid #d0d7e2; border-radius: 8px; display: block; background: #fff; }
+</style>
+</head>
+<body>
+<h1>v0.4.0 preview 자동 점검</h1>
+<p class="hint">운영(v0.3.0)은 건드리지 않고 <code>preview/</code>만 검사합니다. 오른쪽 두 화면(360·390px)에서 넘침·3D·기록 카드·교체를 자동 확인합니다.</p>
+<div class="row">
+  <button class="primary" id="run">점검 시작</button>
+  <button id="seed">preview에 테스트 프로필 심기</button>
+  <button id="wipe">preview 데이터 삭제</button>
+  <a href="../" target="_blank" rel="noopener"><button type="button">preview 열기</button></a>
+</div>
+<div id="out">대기 중…</div>
+
+<h2>360px · 390px</h2>
+<div class="frames">
+  <div class="frame-box"><b>360 × 780</b><iframe id="f360" src="about:blank" width="360" height="780"></iframe></div>
+  <div class="frame-box"><b>390 × 844</b><iframe id="f390" src="about:blank" width="390" height="844"></iframe></div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var out = document.getElementById("out");
+  var lines = [];
+  function log(s, cls) { lines.push(cls ? '<span class="' + cls + '">' + s + '</span>' : s); out.innerHTML = lines.join("\n"); }
+  function pass(name, extra) { log("PASS " + name + (extra ? " — " + extra : ""), "pass"); }
+  function fail(name, extra) { log("FAIL " + name + (extra ? " — " + extra : ""), "fail"); }
+  function info(s) { log("    " + s, "info"); }
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  var PRE = "preview.";
+
+  function seedProfile() {
+    var schedule = { "월": 1, "화": 0, "수": 1, "목": 0, "금": 1, "토": 0, "일": 0 };
+    var onb = {
+      v: 2, gender: "male", height: 175, weight: 74, selfState: "normal",
+      sports: ["weight", "swim"], sportMain: "weight", level: "novice",
+      envs: ["home", "gym"], sessions: 3, sessionMin: 40,
+      schedule: schedule, scheduleMode: "fixed", equalSplit: false,
+      shapeId: "standard", split: "auto", goalId: "B",
+      metrics: null, scanMode: "skip", reliability: "자기 기록"
+    };
+    localStorage.setItem(PRE + "fitplace.bodyscan.onboard.v2", JSON.stringify(onb));
+    var loads = { "바벨 백스쿼트": 40, "벤치프레스": 32.5 };
+    localStorage.setItem(PRE + "fitplace.bodyscan.loads.v1", JSON.stringify(loads));
+    localStorage.setItem(PRE + "fitplace.bodyscan.bar", "20");
+    var today = new Date();
+    function key(d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+    var y1 = key(new Date(today.getTime() - 86400000 * 2));
+    var y2 = key(new Date(today.getTime() - 86400000 * 4));
+    var logData = {
+      v: 2, app: "체형스캔 BETA", savedAt: new Date().toISOString(),
+      sessions: {},
+      ex: {
+        "바벨 백스쿼트": { name: "바벨 백스쿼트", sets: [], targetReps: 8, plannedSets: 3, volume: 960, e1rm: 52, pain: [], safe: "", history: [{ date: y1, sets: [{ kg: 40, reps: 8, rir: 2, done: true }] }] }
+      },
+      feedback: { [y1]: "ok" },
+      pain: { shoulder: [], knee: [], waist: [] },
+      split: { key: "ppl", choice: "ppl", dayIndex: 1, lastTrained: { push: y1 } },
+      stats: { increases: 1, painEvents: 0 }, migrated: false, migratedDays: 0
+    };
+    logData.sessions[y1] = {
+      date: y1, legacy: false, done: true,
+      exercises: { "바벨 백스쿼트": { name: "바벨 백스쿼트", sets: [{ kg: 40, reps: 8, rir: 2, done: true }, { kg: 40, reps: 8, rir: 2, done: true }, { kg: 40, reps: 7, rir: 1, done: true }], targetReps: 8, plannedSets: 3, volume: 920, e1rm: 49.3, pain: [], safe: "" } },
+      volume: 920, e1rm: 49.3, setsDone: 3, setsTotal: 3, actualMin: 42,
+      feedback: "ok", pain: [], splitDay: "legs", splitLabel: "하체", at: y1 + "T12:00:00.000Z"
+    };
+    logData.sessions[y2] = {
+      date: y2, legacy: false, done: true, exercises: {}, volume: 0, e1rm: 0, setsDone: 0, setsTotal: 0,
+      actualMin: 30, feedback: "ok", pain: [], splitDay: "push", splitLabel: "밀기", at: y2 + "T12:00:00.000Z"
+    };
+    localStorage.setItem(PRE + "fitplace.bodyscan.log.v2", JSON.stringify(logData));
+    localStorage.setItem(PRE + "fitplace.bodyscan.endurance.v1", JSON.stringify({
+      v: 1, items: [
+        { id: "qa1", date: y1, sport: "swim", dist: 1500, sec: 2100, stroke: "자유형", pool: 25, at: y1 + "T07:00:00.000Z" },
+        { id: "qa2", date: y2, sport: "run", dist: 5.2, sec: 1680, type: "이지런", at: y2 + "T08:00:00.000Z" }
+      ]
+    }));
+    log("preview 테스트 프로필·기록 2일치·수영/러닝 2건을 심었습니다.", "info");
+  }
+
+  function wipe() {
+    var drop = [];
+    for (var i = 0; i < localStorage.length; i++) {
+      var k = localStorage.key(i);
+      if (k && k.indexOf(PRE) === 0) drop.push(k);
+    }
+    drop.forEach(function (k) { localStorage.removeItem(k); });
+    log("preview 데이터 " + drop.length + "개 키를 지웠습니다. (운영 기록은 그대로)", "info");
+  }
+
+  /* ---------- iframe ---------- */
+  function load(iframe, width) {
+    return new Promise(function (resolve) {
+      iframe.onload = function () { resolve(iframe); };
+      iframe.src = "../index.html?v=" + Date.now();
+      iframe.style.width = width + "px";
+    });
+  }
+
+  function doc(fr) { return fr.contentDocument; }
+  function win(fr) { return fr.contentWindow; }
+
+  function overflow(fr, width) {
+    var d = doc(fr);
+    var sw = d.documentElement.scrollWidth;
+    var cw = d.documentElement.clientWidth;
+    var bad = [];
+    if (sw > cw + 1) {
+      d.querySelectorAll("body *").forEach(function (el) {
+        var r = el.getBoundingClientRect();
+        if (r.width === 0) return;
+        if (r.right > cw + 1.5 || r.left < -1.5) {
+          var id = el.id ? "#" + el.id : "";
+          var cls = el.className && typeof el.className === "string" ? "." + el.className.split(/\s+/).slice(0, 3).join(".") : "";
+          bad.push(el.tagName.toLowerCase() + id + cls + " [" + Math.round(r.left) + "," + Math.round(r.right) + "]");
+        }
+      });
+    }
+    return { sw: sw, cw: cw, bad: bad.slice(0, 8) };
+  }
+
+  function pixelRatioNote() { /* placeholder */ }
+
+  async function runAll() {
+    lines = [];
+    var fr = document.getElementById("f360");
+    var fr2 = document.getElementById("f390");
+
+    ["body", "record", "today"].forEach(function () {});
+    await load(fr, 360);
+    await load(fr2, 390);
+    await sleep(1200);
+
+    for (var i = 0; i < 2; i++) {
+      var f = i === 0 ? fr : fr2;
+      var w = i === 0 ? 360 : 390;
+      var d = doc(f), ww = win(f);
+      var label = w + "px";
+      if (!d || !d.getElementById("mainApp")) { fail(label + " 앱 로드", "mainApp 없음"); continue; }
+
+      var loggedIn = !d.getElementById("mainApp").hidden;
+      if (loggedIn) pass(label + " 메인 화면 진입(시드 프로필 복원)"); else fail(label + " 온보딩으로 떨어짐");
+      if (d.querySelector(".preview-badge")) pass(label + " PREVIEW 배지 표시"); else fail(label + " PREVIEW 배지 없음");
+      if (d.getElementById("body3dCard")) pass(label + " 3D 카드 삽입"); else fail(label + " 3D 카드 없음");
+      if (d.getElementById("plateCard")) pass(label + " 원판 계산기 카드"); else fail(label + " 원판 카드 없음");
+      if (d.getElementById("enduranceCard")) pass(label + " 수영·러닝 카드"); else fail(label + " 수영·러닝 카드 없음");
+      if (d.getElementById("previewNote")) pass(label + " preview 저장소 안내"); else fail(label + " 안내 없음");
+      if (d.querySelector("[data-onbtest]")) pass(label + " 온보딩 처음부터 테스트 버튼"); else fail(label + " 온보딩 테스트 버튼 없음");
+      if (d.querySelector("[data-swap]")) pass(label + " 운동 교체 버튼"); else fail(label + " 교체 버튼 없음");
+      var plate = d.querySelector(".plate-line");
+      if (plate) pass(label + " 바벨 원판 한 줄", plate.textContent.trim().slice(0, 48)); else fail(label + " 원판 한 줄 없음");
+
+      /* 오늘 탭 넘침 */
+      var o1 = overflow(f, w);
+      if (!o1.bad.length) pass(label + " 오늘 탭 가로 넘침 0"); else fail(label + " 오늘 탭 넘침", o1.bad.join(" | "));
+
+      /* 체형 탭 */
+      var bodyTab = d.querySelector('[data-tab="body"]');
+      if (bodyTab) bodyTab.click();
+      await sleep(2200);
+      var o2 = overflow(f, w);
+      if (!o2.bad.length) pass(label + " 체형 탭 가로 넘침 0"); else fail(label + " 체형 탭 넘침", o2.bad.join(" | "));
+      var st = ww.Body3D ? ww.Body3D.status() : "none";
+      if (st === "ready") pass(label + " 3D 뷰어 상태 ready"); else fail(label + " 3D 상태", st);
+      var canvas = d.querySelector("#body3dStage canvas");
+      if (canvas && canvas.width > 0) pass(label + " 3D 캔버스 렌더 크기", canvas.width + "×" + canvas.height); else fail(label + " 3D 캔버스 없음");
+      if (d.querySelector("#body3dStage .b3d-views")) pass(label + " 시점/줌 버튼"); else fail(label + " 3D 버튼 없음");
+
+      /* 운동 교체 시트 */
+      var tabToday = d.querySelector('[data-tab="today"]');
+      if (tabToday) tabToday.click();
+      await sleep(400);
+      var swapBtn = d.querySelector("[data-swap]");
+      if (swapBtn) {
+        swapBtn.click();
+        await sleep(300);
+        var sheet = d.getElementById("sheet");
+        var items = d.querySelectorAll("[data-swap-to]");
+        if (sheet && !sheet.hidden && items.length) pass(label + " 교체 후보 시트", items.length + "개"); else fail(label + " 교체 시트 미동작");
+        if (d.getElementById("sheetClose")) d.getElementById("sheetClose").click();
+      }
+
+      /* 자세 가이드 3D */
+      var guideBtn = d.querySelector("[data-guide]");
+      if (guideBtn) {
+        guideBtn.click();
+        await sleep(1400);
+        var g = d.getElementById("guide");
+        var gc = d.querySelector("#guide3d canvas");
+        if (g && !g.hidden) pass(label + " 자세 가이드 열림"); else fail(label + " 가이드 미동작");
+        if (gc) pass(label + " 3D 동작 마네킹 캔버스"); else fail(label + " 3D 동작 캔버스 없음");
+        if (d.getElementById("guideClose")) d.getElementById("guideClose").click();
+        await sleep(200);
+      }
+
+      /* 기록 탭 */
+      var recTab = d.querySelector('[data-tab="record"]');
+      if (recTab) recTab.click();
+      await sleep(500);
+      var o3 = overflow(f, w);
+      if (!o3.bad.length) pass(label + " 기록 탭 가로 넘침 0"); else fail(label + " 기록 탭 넘침", o3.bad.join(" | "));
+      var endItems = d.querySelectorAll(".end-item");
+      if (endItems.length >= 2) pass(label + " 수영·러닝 기록 목록", endItems.length + "건"); else fail(label + " 수영·러닝 목록", endItems.length + "건");
+
+      /* 콘솔/런타임 오류 */
+      var errs = ww.__QA_ERRORS__ || [];
+      if (!errs.length) pass(label + " 콘솔·런타임 오류 0"); else fail(label + " 콘솔 오류 " + errs.length, errs.slice(0, 4).join(" | "));
+    }
+
+    info("점검 시각 " + new Date().toLocaleString());
+  }
+
+  document.getElementById("run").addEventListener("click", runAll);
+  document.getElementById("seed").addEventListener("click", function () { seedProfile(); });
+  document.getElementById("wipe").addEventListener("click", wipe);
+})();
+</script>
+</body>
+</html>

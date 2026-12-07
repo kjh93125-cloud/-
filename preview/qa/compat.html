@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>v0.3.0 → v0.4.0 저장소 호환 QA</title>
+<style>
+  body { font: 13px/1.6 -apple-system, "Segoe UI", system-ui, sans-serif; margin: 0; padding: 16px 18px 60px; color: #101828; background: #f6f8fa; }
+  h1 { font-size: 17px; margin: 0 0 4px; }
+  p.hint { color: #667085; margin: 0 0 12px; }
+  button { font: inherit; font-weight: 700; border: 1px solid #d0d7e2; background: #fff; border-radius: 8px; padding: 7px 11px; cursor: pointer; }
+  button.primary { background: #0f766e; border-color: #0f766e; color: #fff; }
+  #out { background: #0b1418; color: #c9f2e9; border-radius: 12px; padding: 12px 14px; font: 12px/1.65 ui-monospace, Menlo, monospace; white-space: pre-wrap; }
+  .pass { color: #6ee7b7; } .fail { color: #fca5a5; } .info { color: #93c5fd; } .warn { color: #fcd34d; }
+</style>
+</head>
+<body>
+<h1>v0.3.0 → v0.4.0 저장소 호환 점검</h1>
+<p class="hint">이 페이지는 <b>메모리 저장소</b>를 씁니다. 실제 브라우저 기록은 읽지도 쓰지도 않습니다.
+v0.3.0에서 쓰던 JSON을 그대로 넣고 v0.4.0 모듈(log · progress · weights)로 읽고·쓰고·되돌려 값이 100% 유지되는지 봅니다.</p>
+<button class="primary" id="run">호환 점검 실행</button>
+<div id="out" style="margin-top:12px">대기 중…</div>
+
+<script>
+/* ---------- 1. 메모리 저장소 (실제 localStorage 대체) ---------- */
+(function () {
+  var mem = new Map();
+  window.__MEM__ = mem;
+  var proto = Object.getPrototypeOf(window.localStorage);
+  proto.getItem = function (k) { return mem.has(String(k)) ? mem.get(String(k)) : null; };
+  proto.setItem = function (k, v) { mem.set(String(k), String(v)); };
+  proto.removeItem = function (k) { mem.delete(String(k)); };
+  proto.clear = function () { mem.clear(); };
+  proto.key = function (i) { return Array.from(mem.keys())[i] || null; };
+  try {
+    Object.defineProperty(proto, "length", { configurable: true, get: function () { return mem.size; } });
+  } catch (e) { /* length 재정의가 막혀도 모듈은 length를 쓰지 않음 */ }
+})();
+</script>
+
+<script>
+(function () {
+  "use strict";
+  var out = document.getElementById("out");
+  var lines = [];
+  var fails = 0, passes = 0;
+  function log(s, cls) { lines.push(cls ? '<span class="' + cls + '">' + s + '</span>' : s); out.innerHTML = lines.join("\n"); }
+  function ok(name, extra) { passes++; log("PASS " + name + (extra ? " — " + extra : ""), "pass"); }
+  function bad(name, extra) { fails++; log("FAIL " + name + (extra ? " — " + extra : ""), "fail"); }
+  function info(s) { log("    " + s, "info"); }
+  function warn(s) { log("    " + s, "warn"); }
+
+  /* 대상(target)의 모든 값이 source에 그대로 있는지 (추가 필드는 허용) */
+  function holds(target, source, path, errs) {
+    path = path || "";
+    if (target === null || typeof target !== "object") {
+      if (target !== source) errs.push(path + ": " + JSON.stringify(target) + " ≠ " + JSON.stringify(source));
+      return;
+    }
+    if (Array.isArray(target)) {
+      if (!Array.isArray(source) || source.length < target.length) { errs.push(path + ": 배열 길이/형식 불일치"); return; }
+      for (var i = 0; i < target.length; i++) holds(target[i], source[i], path + "[" + i + "]", errs);
+      return;
+    }
+    Object.keys(target).forEach(function (k) {
+      if (!(k in source)) { errs.push(path + "." + k + ": 사라짐"); return; }
+      holds(target[k], source[k], path + "." + k, errs);
+    });
+  }
+
+  function key(d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+  var today = new Date();
+  var D1 = key(new Date(today.getTime() - 86400000 * 1));
+  var D2 = key(new Date(today.getTime() - 86400000 * 3));
+  var D3 = key(new Date(today.getTime() - 86400000 * 9));
+
+  /* ---------- v0.3.0이 남긴 데이터(실제 스키마 그대로) ---------- */
+  var V030_LOG = {
+    v: 2, app: "체형스캔 BETA", savedAt: "2026-12-06T12:00:00.000Z",
+    sessions: {},
+    ex: {
+      "바벨 백스쿼트": {
+        name: "바벨 백스쿼트", sets: [], targetReps: 8, plannedSets: 3, volume: 1200, e1rm: 55.3,
+        pain: [], safe: "", history: [
+          { date: D3, sets: [{ kg: 37.5, reps: 8, rir: 3, done: true }] },
+          { date: D2, sets: [{ kg: 40, reps: 8, rir: 2, done: true }, { kg: 40, reps: 8, rir: 2, done: true }] }
+        ]
+      },
+      "덤벨 벤치프레스": {
+        name: "덤벨 벤치프레스", sets: [], targetReps: 10, plannedSets: 3, volume: 640, e1rm: 26.6,
+        pain: [], safe: "", history: [{ date: D2, sets: [{ kg: 14, reps: 10, rir: 2, done: true }] }]
+      }
+    },
+    feedback: {}, pain: { shoulder: [D3], knee: [], waist: [] },
+    split: { key: "ppl", choice: "ppl", dayIndex: 2, lastTrained: { push: D2, legs: D1 } },
+    stats: { increases: 3, painEvents: 1 }, migrated: false, migratedDays: 0
+  };
+  V030_LOG.sessions[D1] = {
+    date: D1, legacy: false, done: true,
+    exercises: {
+      "바벨 백스쿼트": {
+        name: "바벨 백스쿼트",
+        sets: [{ kg: 40, reps: 8, rir: 2, done: true }, { kg: 40, reps: 8, rir: 2, done: true }, { kg: 42.5, reps: 6, rir: 1, done: true }],
+        targetReps: 8, plannedSets: 3, volume: 1215, e1rm: 51, pain: [], safe: ""
+      }
+    },
+    volume: 1215, e1rm: 51, setsDone: 3, setsTotal: 3, actualMin: 48,
+    feedback: "good", pain: [], splitDay: "legs", splitLabel: "하체", at: D1 + "T11:30:00.000Z"
+  };
+  V030_LOG.sessions[D2] = {
+    date: D2, legacy: false, done: true,
+    exercises: {
+      "덤벨 벤치프레스": {
+        name: "덤벨 벤치프레스",
+        sets: [{ kg: 14, reps: 10, rir: 2, done: true }, { kg: 14, reps: 9, rir: 1, done: true }],
+        targetReps: 10, plannedSets: 3, volume: 266, e1rm: 18.2, pain: ["shoulder"], safe: ""
+      }
+    },
+    volume: 266, e1rm: 18.2, setsDone: 2, setsTotal: 3, actualMin: 35,
+    feedback: "ok", pain: ["shoulder"], splitDay: "push", splitLabel: "밀기", at: D2 + "T11:40:00.000Z"
+  };
+  V030_LOG.feedback[D1] = "good";
+
+  /* v0.1.9 스키마(Progress v1) — 출석·시간만 */
+  var V1 = {
+    v: 1, app: "체형스캔 BETA", savedAt: "2026-12-05T10:00:00.000Z",
+    history: [
+      { date: D3, actualMin: 40, setsDone: 3, setsTotal: 3, sports: ["weight"], at: D3 + "T10:00:00.000Z" },
+      { date: D2, actualMin: 35, setsDone: 2, setsTotal: 3, sports: ["weight"], at: D2 + "T10:00:00.000Z" }
+    ],
+    sets: {}, profile: { gender: "male", height: 175, weight: 74 }
+  };
+  var LOADS = { "바벨 백스쿼트": 42.5, "덤벨 벤치프레스": 14 };
+
+  function seed() {
+    window.__MEM__.clear();
+    localStorage.setItem("fitplace.bodyscan.log.v2", JSON.stringify(V030_LOG));
+    localStorage.setItem("fitplace.bodyscan.beta.v1", JSON.stringify(V1));
+    localStorage.setItem("fitplace.bodyscan.loads.v1", JSON.stringify(LOADS));
+  }
+
+  function loadScript(src) {
+    return new Promise(function (res, rej) {
+      var s = document.createElement("script");
+      s.src = src;
+      s.onload = function () { res(); };
+      s.onerror = function () { rej(new Error("로드 실패: " + src)); };
+      document.head.appendChild(s);
+    });
+  }
+
+  async function run() {
+    lines = []; fails = 0; passes = 0;
+    seed();
+    log("메모리 저장소에 v0.3.0 데이터를 심었습니다(세션 2 · v1 기록 2 · 무게 2종).", "info");
+
+    try {
+      await loadScript("../log.js?ts=" + Date.now());
+      await loadScript("../progress.js?ts=" + Date.now());
+      await loadScript("../weights.js?ts=" + Date.now());
+    } catch (e) { bad("모듈 로드", e.message); return finish(); }
+
+    if (!window.Log || !window.Progress || !window.Weights) { bad("모듈 준비", "Log/Progress/Weights 중 누락"); return finish(); }
+
+    /* 1. 읽기 손실 없음 */
+    var read = window.Log.read();
+    var errs = [];
+    holds(V030_LOG.sessions, read.sessions, "sessions", errs);
+    holds(V030_LOG.ex, read.ex, "ex", errs);
+    holds(V030_LOG.pain, read.pain, "pain", errs);
+    holds(V030_LOG.split, read.split, "split", errs);
+    holds(V030_LOG.stats, read.stats, "stats", errs);
+    if (!errs.length) ok("v0.4.0이 v0.3.0 log.v2를 그대로 읽음", "세션 " + Object.keys(read.sessions).length + " · 운동 " + Object.keys(read.ex).length);
+    else bad("log.v2 읽기 손실", errs.slice(0, 5).join(" / "));
+
+    /* 2. export 왕복 */
+    var exp = window.Log.exportData();
+    var errs2 = [];
+    holds(V030_LOG.sessions, exp.sessions, "export.sessions", errs2);
+    holds(V030_LOG.ex, exp.ex, "export.ex", errs2);
+    if (!errs2.length) ok("exportData() 왕복 무손실"); else bad("exportData 손실", errs2.slice(0, 4).join(" / "));
+
+    /* 3. 새 세트 저장이 기존 값을 훼손하지 않음 */
+    window.Log.setSet("바벨 백스쿼트", 0, { kg: 45, reps: 8, rir: 2, done: true }, key(today));
+    var after = window.Log.read();
+    var errs3 = [];
+    holds(V030_LOG.sessions[D1], after.sessions[D1], "sessions[D1]", errs3);
+    holds(V030_LOG.ex["바벨 백스쿼트"].history, after.ex["바벨 백스쿼트"].history, "history", errs3);
+    if (!errs3.length) ok("새 세트 저장 후 기존 기록 유지"); else bad("저장 후 값 변형", errs3.slice(0, 4).join(" / "));
+
+    /* 4. import 왕복 (백업 복원) */
+    var beforeImport = JSON.parse(JSON.stringify(after.sessions));
+    var r = window.Log.importData(exp);
+    var afterImport = window.Log.read();
+    var errs4 = [];
+    holds(beforeImport, afterImport.sessions, "import.sessions", errs4);
+    if (r && r.ok && !errs4.length) ok("importData() 복원 무손실"); else bad("importData 복원", (r && r.reason) || errs4.join(" / "));
+
+    /* 5. v1 기록 (Progress) */
+    var txt = window.Progress.backupText();
+    var parsed = null;
+    try { parsed = JSON.parse(txt); } catch (e) { parsed = null; }
+    if (parsed && Array.isArray(parsed.history) && parsed.history.length === V1.history.length) {
+      var errs5 = [];
+      holds(V1.history, parsed.history, "history", errs5);
+      if (!errs5.length) ok("Progress v1 기록 유지", parsed.history.length + "건"); else bad("v1 기록 변형", errs5.slice(0, 3).join(" / "));
+    } else bad("Progress 백업 형식", parsed ? "history " + (parsed.history || []).length : "JSON 아님");
+
+    var rt = window.Progress.importText(txt);
+    var txt2 = window.Progress.backupText();
+    if (txt2 === txt) ok("Progress 백업→복원 왕복 동일"); else warn("Progress 왕복 문자열 차이(정상일 수 있음: savedAt 갱신)");
+
+    /* 6. 무게 */
+    var l = window.Weights.loadAll();
+    if (l["바벨 백스쿼트"] === LOADS["바벨 백스쿼트"] && l["덤벨 벤치프레스"] === LOADS["덤벨 벤치프레스"]) ok("종목별 무게(loads.v1) 유지");
+    else bad("무게 유실", JSON.stringify(l));
+
+    /* 7. 키 위생 */
+    var keys = Array.from(window.__MEM__.keys()).sort();
+    var hasV1 = keys.indexOf("fitplace.bodyscan.beta.v1") >= 0;
+    if (hasV1) ok("v1 키 삭제하지 않음(이관만)"); else bad("v1 키가 삭제됨");
+    var unexpected = keys.filter(function (k) { return k.indexOf("fitplace.bodyscan.") !== 0; });
+    if (!unexpected.length) ok("예상 밖 키 없음", keys.length + "개 키"); else warn("예상 밖 키: " + unexpected.join(", "));
+    info("현재 키: " + keys.join(", "));
+
+    /* 8. v1→v2 이관 멱등성 */
+    var m1 = window.Log.read().migratedDays;
+    var m2 = window.Log.read().migratedDays;
+    if (m1 === m2) ok("v1→v2 이관이 반복 실행에도 동일", "이관 " + m1 + "건"); else bad("이관 비멱등", m1 + " → " + m2);
+
+    finish();
+  }
+
+  function finish() {
+    log("", null);
+    log(fails === 0 ? "결론: PASS " + passes + " · FAIL 0 — v0.3.0 기록은 v0.4.0에서 그대로 유지됩니다." :
+      "결론: PASS " + passes + " · FAIL " + fails + " — 위 FAIL 항목을 고쳐야 승격할 수 있습니다.", fails === 0 ? "pass" : "fail");
+    try { window.__MEM__.clear(); } catch (e) { /* 무시 */ }
+  }
+
+  document.getElementById("run").addEventListener("click", run);
+  window.addEventListener("load", function () { setTimeout(run, 120); });
+})();
+</script>
+</body>
+</html>
