@@ -571,3 +571,9 @@ input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; border-radius
   font-size: 12.5px; line-height: 1.55; color: var(--ink-2); margin-bottom: 6px;
 }
 .multi-list li:last-child { margin-bottom: 0; }
+
+/* 숫자 입력의 기본 스피너를 숨겨 좁은 칸에서도 숫자가 잘리지 않게 */
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+.time-free input[type="number"], .time-card input[type="number"] { width: 96px; }
