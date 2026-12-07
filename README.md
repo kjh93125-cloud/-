@@ -75,7 +75,14 @@ feedback: {
 
 ---
 
-## GitHub Pages 배포
+## 현재 배포 상태
+
+- 저장소: `github.com/kjh93125-cloud/-` (public, main)
+- 서비스 URL: **https://kjh93125-cloud.github.io/-/**
+- 배포: Settings → Pages → Deploy from a branch → `main` / `/ (root)`
+- 저장소 이름을 `fitplace-bodyscan-beta`로 바꾸면 URL도 `https://kjh93125-cloud.github.io/fitplace-bodyscan-beta/`로 따라옵니다.
+
+## GitHub Pages 배포 (새로 올릴 때)
 
 ```bash
 # 이 폴더만 저장소 루트로 올립니다(상위 설계문서·_qa 제외).
