@@ -71,15 +71,15 @@ def patch_index(html):
         return html, "이미 적용됨"
     html = sub_once(
         html,
-        '<link rel="stylesheet" href="styles.css?v=0.4.0">',
-        '<link rel="stylesheet" href="styles.css?v=0.4.0">\n' + HEAD_LINK +
+        '<link rel="stylesheet" href="styles.css?v=__VER__">',
+        '<link rel="stylesheet" href="styles.css?v=__VER__">\n' + HEAD_LINK +
         '<link rel="stylesheet" href="v040.css?v=0.4.0">',
         "index/head-css")
 
     # preview 전용: 로드 초기 오류 수집기(QA용, 승격 시 제거)
     html = sub_once(
         html,
-        '<link rel="stylesheet" href="styles.css?v=0.4.0">',
+        '<link rel="stylesheet" href="styles.css?v=__VER__">',
         '<!--@v040:qaerr--><script>window.__QA_ERRORS__=[];'
         '(function(){var push=function(m){try{window.__QA_ERRORS__.push(String(m))}catch(e){}};'
         'window.addEventListener("error",function(e){push((e.message||"error")+" @"+(e.filename||"")+":"+(e.lineno||0))});'
@@ -90,15 +90,15 @@ def patch_index(html):
 
     scripts = (
         SCRIPT_MARK + "\n"
-        '<script src="scope.js?v=0.4.0"></script>\n'
-        '<script src="plates.js?v=0.4.0"></script>\n'
-        '<script src="endurance.js?v=0.4.0"></script>\n'
-        '<script src="body3d-api.js?v=0.4.0"></script>\n'
-        '<script src="preview-ui.js?v=0.4.0"></script>\n'
+        '<script src="scope.js?v=__VER__"></script>\n'
+        '<script src="plates.js?v=__VER__"></script>\n'
+        '<script src="endurance.js?v=__VER__"></script>\n'
+        '<script src="body3d-api.js?v=__VER__"></script>\n'
+        '<script src="preview-ui.js?v=__VER__"></script>\n'
     )
     # scope.js는 다른 스크립트보다 먼저 실행되어야 하므로 첫 script 앞에 둡니다.
-    html = sub_once(html, '<script src="config.js?v=0.4.0"></script>',
-                    scripts + '<script src="config.js?v=0.4.0"></script>', "index/scripts")
+    html = sub_once(html, '<script src="config.js?v=__VER__"></script>',
+                    scripts + '<script src="config.js?v=__VER__"></script>', "index/scripts")
     return html, "적용"
 
 
@@ -375,13 +375,10 @@ def main():
         if not os.path.exists(os.path.join(OUT, name)):
             ERRORS.append("신규 모듈 누락: preview/" + name)
 
-    # 버전·캐시버스팅 (사본에만)
+    # 1차: 버전 문자열을 자리표시자로 (패치 앵커가 버전에 흔들리지 않게)
     for name in ("index.html", "app.js", "styles.css"):
         p = os.path.join(OUT, name)
-        s = read(p)
-        s = s.replace("?v=0.3.0", "?v=0.4.0")
-        write(p, s)
-    report.append("캐시버스팅 ?v=0.4.0 치환")
+        write(p, read(p).replace("?v=0.3.0", "?v=__VER__"))
 
     p = os.path.join(OUT, "index.html")
     s, msg = patch_index(read(p))
@@ -396,6 +393,14 @@ def main():
     p = os.path.join(OUT, "config.js")
     write(p, make_config(read(os.path.join(ROOT, "config.js"))))
     report.append("config.js: 0.4.0-preview")
+
+    # 2차: 캐시버스팅 최종값 (QA 반복 시 BUILD_STAMP로 브라우저 캐시 우회)
+    stamp = os.environ.get("BUILD_STAMP", "").strip()
+    suffix = "&b=" + stamp if stamp else ""
+    for name in ("index.html", "app.js", "styles.css"):
+        p = os.path.join(OUT, name)
+        write(p, read(p).replace("__VER__", "0.4.0" + suffix))
+    report.append("캐시버스팅 ?v=0.4.0" + suffix + " 치환")
 
     print("\n".join(" · " + r for r in report))
     if ERRORS:
