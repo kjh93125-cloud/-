@@ -559,7 +559,7 @@
       if (got) { hit++; s += got; }
     }
     if (toks.length && hit === toks.length && hit > 1) s = Math.round(s * 1.25);
-    return s;
+    return { s: s, hit: hit };
   }
 
   /* 검색: 한 글자·초성·단어·자연어 설명 모두 같은 함수로 처리합니다. */
@@ -572,19 +572,24 @@
     var out = [];
 
     DB.forEach(function (ex) {
-      var s = 0;
       if (choOnly) {
-        if (ex.cho.indexOf(nq) === 0) s = 140;
-        else if (ex.cho.indexOf(nq) > 0) s = 90;
-        else return;
-        // 초성 + 나머지 토큰이 있으면 보정
-        out.push({ ex: ex, score: s });
+        if (ex.cho.indexOf(nq) === 0) out.push({ ex: ex, score: 140 });
+        else if (ex.cho.indexOf(nq) > 0) out.push({ ex: ex, score: 90 });
+        else {
+          // 동의어(자연어) 문구의 초성도 보조로 맞춰 봅니다(가중치 낮게)
+          for (var k = 0; k < ex.keys.length; k++) {
+            var kc = choseong(ex.keys[k]);
+            if (kc.indexOf(nq) === 0) { out.push({ ex: ex, score: 70 }); break; }
+          }
+        }
         return;
       }
-      s = scoreOf(ex, nq, toks);
+      var res = scoreOf(ex, nq, toks);
       // 한 글자 검색은 이름/동의어에 그 글자가 있어야 함(잡음 감소)
       if (nq.length <= 1 && ex.hay.indexOf(nq) < 0) return;
-      if (s > 0) out.push({ ex: ex, score: s });
+      // 두 단어 이상 설명 검색은 두 단어 이상 맞아야 후보로 남깁니다(잡음 감소)
+      if (toks.length >= 2 && res.hit < 2) return;
+      if (res.s > 0) out.push({ ex: ex, score: res.s });
     });
 
     out.sort(function (a, b) {

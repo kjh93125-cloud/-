@@ -189,7 +189,7 @@
       return '<div class="rm-step' + (on ? " on" : "") + '">' +
         '<div class="rm-head"><b>' + s.week + '</b><span class="badge ' + (on ? "ok" : "gray") + '">' + s.min + '</span></div>' +
         '<p class="tiny">' + s.note + '</p>' +
-        '<button type="button" class="btn btn-outline btn-sm" data-rm="' + s.target + '">' + s.min + '로 시작</button></div>';
+        '<button type="button" class="btn btn-outline btn-sm" data-rm="' + s.target + '">' + s.min + '으로 시작</button></div>';
     }).join("");
   }
 
