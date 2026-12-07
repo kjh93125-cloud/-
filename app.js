@@ -2178,7 +2178,7 @@
     if (p) {
       var alt = (p.alt || RECOVERY[p.site] || RECOVERY.shoulder);
       html += '<p class="pain-note">⚠ ' + SITE_LABEL[p.site || "shoulder"] + ' 통증 — 이 동작은 ' + (Number(p.kg) > 0 ? "무게 25% 낮춰 " + window.Weights.fmtNum(p.kg) + "kg로 동결" : "동결") +
-        ' · 회복 동작: <b>' + alt.name + '</b> ' + alt.detail +
+        ' · 아프면 여기서 멈추고 회복 동작으로 바꾸세요: <b>' + alt.name + '</b> ' + alt.detail +
         ' <button type="button" class="pr-apply" data-pain-clear="1" style="background:#b42318">해제</button></p>';
     }
     return html;
