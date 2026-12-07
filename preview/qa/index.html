@@ -206,7 +206,7 @@
       /* 데이터 관리 */
       if (d.getElementById("dataCard")) pass(label + " 데이터 관리 카드"); else fail(label + " 데이터 카드 없음");
       var stats = d.querySelectorAll("#dataStats .data-stat").length;
-      if (stats === 5) pass(label + " 저장 현황 5칸"); else fail(label + " 저장 현황", stats);
+      if (stats === 6) pass(label + " 저장 현황 6칸(스캔 포함)"); else fail(label + " 저장 현황", stats);
       if (d.getElementById("btnWipeStart")) pass(label + " 전체 삭제 버튼"); else fail(label + " 삭제 버튼 없음");
       if (d.querySelector("#dataCard details")) pass(label + " 개인정보 처리 요약"); else fail(label + " 개인정보 요약 없음");
 
@@ -226,6 +226,10 @@
       if (d.getElementById("body3dCard")) pass(label + " 3D 카드(공용 모듈)"); else fail(label + " 3D 카드 없음");
       var st = ww.Body3D ? ww.Body3D.status() : "none";
       if (st === "ready") pass(label + " 3D 뷰어 ready"); else fail(label + " 3D 상태", st);
+      if (ww.V060 && ww.LiveCoach) pass(label + " v0.6.0 모듈"); else fail(label + " v0.6.0 모듈 없음");
+      if (d.getElementById("tuneCard") && d.querySelectorAll("#tuneCard input[type=range]").length === 6) pass(label + " 수동 보정 6슬라이더"); else fail(label + " 수동 보정");
+      if (d.getElementById("scanHistCard")) pass(label + " 스캔 이력 카드"); else fail(label + " 스캔 이력 없음");
+      if (d.getElementById("injuryCard")) pass(label + " 부상 이력 카드"); else fail(label + " 부상 이력 없음");
 
       /* 넘침 + 금지어 */
       var tabs = ["today", "quest", "body", "record", "review"], banned = [];
