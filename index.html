@@ -12,7 +12,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="styles.css?v=0.2.2">
+<link rel="stylesheet" href="styles.css?v=0.3.0">
 </head>
 <body>
 <div class="app" id="appShell">
@@ -120,6 +120,19 @@
           </div>
 
           <div class="field" style="margin-top:16px">
+            <span class="field-label">루틴 분할 방식 <span class="badge gray" style="font-weight:700">자동 추천</span></span>
+            <div class="chips split-chips" id="splitChips" role="radiogroup" aria-label="루틴 분할 방식">
+              <button type="button" class="chip active" data-split="auto" role="radio" aria-checked="true">자동 추천</button>
+              <button type="button" class="chip" data-split="full" role="radio" aria-checked="false">무분할</button>
+              <button type="button" class="chip" data-split="upper_lower" role="radio" aria-checked="false">2분할</button>
+              <button type="button" class="chip" data-split="ppl" role="radio" aria-checked="false">3분할</button>
+              <button type="button" class="chip" data-split="four" role="radio" aria-checked="false">4분할</button>
+              <button type="button" class="chip" data-split="five" role="radio" aria-checked="false">5분할</button>
+            </div>
+            <p class="hint" id="splitHint">주 3회 · 입문 → 무분할(전신) 추천</p>
+          </div>
+
+          <div class="field" style="margin-top:16px">
             <span class="field-label">운동 환경 <span class="badge gray" style="font-weight:700">복수 선택</span></span>
             <div class="chips cols2" id="envChips" role="group" aria-label="운동 환경">
               <button type="button" class="chip active" data-val="home" aria-pressed="true">집(맨몸/홈트)</button>
@@ -143,7 +156,7 @@
                 <span class="val num" id="sessVal">주 3회</span>
                 <button type="button" data-d="1" aria-label="늘리기">+</button>
               </div>
-              <p class="hint">세션 수는 퀘스트 난이도와 도달 시기를 정하는 입력입니다(주 5회에서 멈춥니다).</p>
+              <p class="hint">세션 수는 퀘스트 난이도와 도달 시기를 정하는 입력입니다(주 6회에서 멈춥니다).</p>
             </div>
 
             <div id="flexSched" hidden style="margin-top:12px">
@@ -420,6 +433,19 @@
         <h1 class="h1" id="todayTitle"><span id="goalName">목표</span> 방향 · 오늘</h1>
         <p class="hint" id="modeNote" style="margin:-2px 0 12px"></p>
 
+        <div class="card split-card" id="splitCardToday" hidden>
+          <div class="row between" style="align-items:flex-start;gap:8px">
+            <div style="min-width:0">
+              <p class="eyebrow" style="margin:0">오늘의 분할</p>
+              <h2 class="split-day" id="splitDayTitle">오늘은 Day 1 · 전신</h2>
+            </div>
+            <select id="splitSelect" class="split-select" aria-label="분할 방식 바꾸기"></select>
+          </div>
+          <div class="split-week" id="splitWeek" role="list" aria-label="이번 주 순환"></div>
+          <p class="tiny split-next" id="splitNext">다음: —</p>
+          <p class="tiny split-note" id="splitRecovery" hidden></p>
+        </div>
+
         <div class="card today-card">
           <div class="row between">
             <h3 class="card-title" style="margin:0">오늘은 이렇게</h3>
@@ -450,6 +476,7 @@
           <button type="button" class="btn btn-dark btn-sm" id="btnBoost" hidden style="margin-top:10px">🔥 몸 풀렸어요! (정상 강도 복구 / +1세트)</button>
 
           <p class="today-line" id="todayLine">오늘 할 일을 계산합니다.</p>
+          <p class="vol-line" id="volumeLine"></p>
           <p class="tiny" id="todayNote" style="margin:8px 0 0"></p>
         </div>
 
@@ -471,6 +498,7 @@
             <input type="number" id="timeNum5" min="1" max="90" step="1" value="40" inputmode="numeric" aria-label="1회 운동 시간(분) 직접 입력" style="width:96px;flex:0 0 auto;text-align:center;padding:11px 6px">
           </div>
           <p class="tiny" id="planBreak5" style="margin:10px 0 0">단계 배분을 계산합니다.</p>
+          <p class="ladder-line" id="ladderLine"></p>
         </div>
 
         <div id="roadmapBanner5"></div>
@@ -511,6 +539,22 @@
           </div>
           <p class="notice ok" id="recordCompare" style="margin-top:12px">계획과 실제 시간을 비교합니다.</p>
           <p class="tiny" id="setSummary" style="margin:10px 0 0"></p>
+          <div class="fb-block" id="fbBlock">
+            <p class="field-label" style="margin-top:14px">오늘 난이도 — 다음 세션에 자동 반영</p>
+            <div class="chips four fb-chips" id="fbChips" role="radiogroup" aria-label="오늘 체감 난이도">
+              <button type="button" class="chip" data-fb="easy" role="radio" aria-checked="false">🟢 너무 쉬움</button>
+              <button type="button" class="chip active" data-fb="ok" role="radio" aria-checked="true">🟡 딱 적당</button>
+              <button type="button" class="chip" data-fb="hard" role="radio" aria-checked="false">🟠 좀 빡셈</button>
+              <button type="button" class="chip" data-fb="max" role="radio" aria-checked="false">🔴 무리됨</button>
+            </div>
+            <div class="chips pain-finish" id="painChipsFinish" role="group" aria-label="오늘 통증 부위">
+              <span class="switch-row-k" style="font-weight:800">⚠️ 통증</span>
+              <button type="button" class="chip mini" data-pain="shoulder" aria-pressed="false">어깨</button>
+              <button type="button" class="chip mini" data-pain="knee" aria-pressed="false">무릎</button>
+              <button type="button" class="chip mini" data-pain="waist" aria-pressed="false">허리</button>
+            </div>
+            <p class="tiny" id="fbEffect">🟡 딱 적당 — 그대로 유지, 2-for-2 규칙으로만 증량</p>
+          </div>
           <button type="button" class="btn btn-primary" id="btnSaveRecord" style="margin-top:12px">오늘 기록 저장</button>
         </div>
       </section>
@@ -641,6 +685,16 @@
             <input type="file" id="restoreFile" accept=".json,application/json" hidden>
           </div>
           <p class="tiny" style="margin:8px 0 0">기록은 이 폰(브라우저)에만 저장됩니다. 브라우저 데이터를 지우거나 폰을 바꾸면 백업 파일로 옮겨 주세요.</p>
+        </div>
+
+        <div class="card" id="volCard">
+          <div class="row between">
+            <h3 class="card-title" style="margin:0">세트 기록 · 볼륨</h3>
+            <span class="badge gray" id="volBadge">이번 주</span>
+          </div>
+          <div class="vol-grid" id="volGrid"></div>
+          <div id="lastSetsList" class="last-sets"></div>
+          <p class="tiny" style="margin-top:10px">볼륨 = 무게 × 실제 횟수 합 · 추정 1RM = Epley(무게 × (1 + 횟수/30))</p>
         </div>
 
         <div class="card" id="customCard">
@@ -860,17 +914,20 @@
   </div>
 </div>
 
-<script src="config.js?v=0.2.2"></script>
-<script src="exercises.js?v=0.2.2"></script>
-<script src="exercise-figs.js?v=0.2.2"></script>
-<script src="analysis.js?v=0.2.2"></script>
-<script src="recommend.js?v=0.2.2"></script>
-<script src="multisport.js?v=0.2.2"></script>
-<script src="avatar.js?v=0.2.2"></script>
-<script src="weights.js?v=0.2.2"></script>
-<script src="quests.js?v=0.2.2"></script>
-<script src="progress.js?v=0.2.2"></script>
-<script src="feedback.js?v=0.2.2"></script>
-<script src="app.js?v=0.2.2"></script>
+<script src="config.js?v=0.3.0"></script>
+<script src="exercises.js?v=0.3.0"></script>
+<script src="exercise-figs.js?v=0.3.0"></script>
+<script src="analysis.js?v=0.3.0"></script>
+<script src="recommend.js?v=0.3.0"></script>
+<script src="multisport.js?v=0.3.0"></script>
+<script src="avatar.js?v=0.3.0"></script>
+<script src="weights.js?v=0.3.0"></script>
+<script src="log.js?v=0.3.0"></script>
+<script src="progression.js?v=0.3.0"></script>
+<script src="splits.js?v=0.3.0"></script>
+<script src="quests.js?v=0.3.0"></script>
+<script src="progress.js?v=0.3.0"></script>
+<script src="feedback.js?v=0.3.0"></script>
+<script src="app.js?v=0.3.0"></script>
 </body>
 </html>

@@ -537,7 +537,8 @@
     return it;
   }
 
-  function dailyItems(envs, level, candidate, sport, max) {
+  function dailyItems(envs, level, candidate, sport, max, opts) {
+    opts = opts || {};
     var lvl = LEVEL_IDX[level] == null ? 1 : LEVEL_IDX[level];
     var items = [];
     var seen = {};
@@ -546,7 +547,7 @@
     var mainSport = sports[0] || "none";
 
     // 1순위 종목이 지금 환경에서 할 수 있으면 본운동 맨 앞에 종목 세션을 둡니다(종목 비중 우선).
-    var lead = sportLead(envs, mainSport);
+    var lead = (opts.skipLeadSport && mainSport === opts.skipLeadSport) ? null : sportLead(envs, mainSport);
     if (lead) {
       items.push(lead);
       seen[lead.site] = 1;
@@ -593,7 +594,7 @@
     var plan = allocPlan(minutes);
     var sports = Array.isArray(sport) ? sport : (sport && sport !== "none" ? [sport] : []);
     var mainSport = sports[0] || "none";
-    var lead = sportLead(envs, mainSport);
+    var lead = (opts.skipLeadSport && mainSport === opts.skipLeadSport) ? null : sportLead(envs, mainSport);
     // 오늘 세션은 1순위 종목을 할 수 있는 환경에서 진행합니다(그곳 기준으로 웜업·쿨다운도 짠다).
     var first = (lead && lead.env) || envs[0] || "home";
     var prof = { gender: opts.gender || "male", weight: opts.weight || 72 };
@@ -641,7 +642,7 @@
     // 4) 본운동 — 남은 시간을 종목 수로 나눠 항목별 세트를 맞춥니다.
     var count = mainItemCount(plan.main);
     if (opts.condition === "tired") count = Math.max(1, count - 1);
-    var picked = dailyItems(envs, level, candidate, sport, count).slice(0, count);
+    var picked = dailyItems(envs, level, candidate, sport, count, opts).slice(0, count);
     if (!picked.length) {
       picked = [{ name: "맨몸 스쿼트", rep: "2×10", cue: "무릎이 발끝 방향", detail: "2×10 · 무릎이 발끝 방향", env: first }];
     }
@@ -761,7 +762,8 @@
       boost: !!opts.boost,
       gender: state.gender || "male",
       weight: state.weight || 72,
-      loads: state.loads || {}
+      loads: state.loads || {},
+      skipLeadSport: opts.skipLeadSport || ""
     });
     if (opts.joints && opts.joints.length) {
       session.groups.forEach(function (g) {
@@ -819,9 +821,30 @@
         unlock: "12주 재측정 + 측정 오차를 넘는 변화 1개",
         state: "locked",
         progress: "",
-        locked: "Stage 2 완료 0/16"
+        locked: ""
       }
     ];
+    /* 실제 기록으로 Stage 진행도·칭호 계산 (하드코딩 제거) */
+    var lg = state.log || {};
+    var done = Math.max(0, Number(lg.sessions || 0));
+    var pain7 = Math.max(0, Number(lg.painDays7 || 0));
+    var s1done = done >= 6 && pain7 === 0;
+    var s2done = Math.max(0, done - 6);
+    var s2ok = s2done >= 12;
+    stages[0].state = s1done ? "done" : "active";
+    stages[0].progress = "세션 " + Math.min(done, 6) + "/6" + (pain7 ? " · 최근 7일 통증 " + pain7 + "일" : " · 통증 0회");
+    stages[0].locked = null;
+    stages[1].state = s1done ? "active" : "locked";
+    stages[1].progress = s1done ? "Stage 2 완료 " + Math.min(s2done, 16) + "/16" : "";
+    stages[1].locked = s1done ? null : "Stage 1 세션 " + Math.min(done, 6) + "/6 · 통증 0회";
+    stages[2].state = s2ok ? "active" : "locked";
+    stages[2].progress = s2ok ? "Stage 3 진행 중" : "";
+    stages[2].locked = s2ok ? null : "Stage 2 완료 " + Math.min(s2done, 16) + "/16";
+
+    var streak = Math.max(0, Number(lg.streak || 0));
+    var totalV = Math.max(0, Number(lg.totalVolume || 0));
+    var inc = Math.max(0, Number(lg.increases || 0));
+    function kgTxt(v) { return String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
 
     var envShort = envs.map(function (e) { return ENV_LABEL[e]; }).join(" + ");
 
@@ -867,7 +890,10 @@
         { name: "첫 스캔 완료", cond: "5각도 스캔 1회", earned: !!state.scanDone },
         { name: "프로필 완성", cond: "성별·키·체중·주종목 저장", earned: !!state.profileDone },
         { name: "첫 퀘스트 클리어", cond: "일일 퀘스트 1개 완료", earned: !!state.questDone },
-        { name: "3일 연속 기록", cond: "휴식일 '쉼' 체크도 인정", earned: false, progress: "1/3일" }
+        { name: "3일 연속 기록", cond: "휴식일 '쉼' 체크도 인정", earned: streak >= 3, progress: Math.min(streak, 3) + "/3일" },
+        { name: "5세션 달성", cond: "운동 세션 5회 저장", earned: done >= 5, progress: Math.min(done, 5) + "/5회" },
+        { name: "볼륨 10,000kg", cond: "세트 기록 누적 볼륨(무게×횟수)", earned: totalV >= 10000, progress: kgTxt(Math.min(totalV, 10000)) + "/10,000kg" },
+        { name: "2-for-2 증량", cond: "2세션 연속 목표 +2회 → 증량 적용", earned: inc >= 1, progress: Math.min(inc, 1) + "/1회" }
       ]
     };
   }
