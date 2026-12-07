@@ -142,15 +142,15 @@
       effect: "종목당 세션이 확보돼 " + two.map(label).join("·") + " 모두 '유지' 이상이 됩니다." + (parked.length ? " 나머지 " + parked.join("·") + josa(parked[parked.length - 1]) + " 4주 뒤 블록에서 가져갑니다." : " 종목을 더 늘리려면 총 세션을 먼저 늘리세요.")
     });
 
-    // ③ 하루 +10분
-    var add = 10;
+    // ③ 하루 +10분 (1회가 10분 미만이면 +절반분으로 완만하게)
+    var add = t <= 10 ? Math.max(2, Math.round(t / 2)) : 10;
     var pct = Math.round(add / t * 100);
     var weeks = Math.max(8, Math.round((12 / (1 + 0.35 * (add / t))) * 10) / 10);
     out.push({
       id: "time",
-      title: "하루 +10분",
+      title: "하루 +" + add + "분",
       short: "1회 " + t + "분 → " + (t + add) + "분",
-      detail: "세션 수를 늘리는 대신 1회 길이를 10분 늘립니다. 시간을 새로 내기 어려우면 가장 현실적인 방법입니다.",
+      detail: "세션 수를 늘리는 대신 1회 길이를 " + add + "분 늘립니다. 시간을 새로 내기 어려우면 가장 현실적인 방법입니다.",
       weekly: ["1회 " + (t + add) + "분 × 주 " + n + "회 = 주 " + (t + add) * n + "분"],
       monthly: ["주간 총 " + (t + add) * n + "분 (지금 " + t * n + "분 대비 +" + add * n + "분)"],
       effect: "주간 운동량 +" + add * n + "분(+" + pct + "%) · 도달 기간 12주 → 약 " + weeks + "주로 앞당겨질 여지(볼륨 증가의 35%만 반영한 보수적 추정)."
@@ -234,8 +234,10 @@
       return who + s.label + " — " + (s.sessions > 0 ? "주 " + s.sessions + "회 (" + s.pct + "%)" : "격주 회복(이번 주 0회)");
     });
     var t = Number(o.sessionMin) || 40;
-    var secLen = t <= 25 ? Math.max(10, t - 5) : Math.max(20, t - 10);
-    allocLines.push("세션 길이도 1순위에 더 줍니다. 1회 " + t + "분 기준으로 1순위는 그대로, 보조는 약 " + secLen + "분으로 줄이면 총량이 안 터집니다.");
+    var secLen = t <= 25 ? Math.max(5, t - 5) : Math.max(20, t - 10);
+    allocLines.push(t <= 10
+      ? "세션 길이도 1순위에 더 줍니다. 1회 " + t + "분처럼 짧을 때는 보조 종목을 따로 넣기보다 1순위 종목의 세트를 조금 늘리세요."
+      : "세션 길이도 1순위에 더 줍니다. 1회 " + t + "분 기준으로 1순위는 그대로, 보조는 약 " + secLen + "분으로 줄이면 총량이 안 터집니다.");
     // 고른 해법을 주간 배분 줄에 반영
     if (solId === "biweekly" && solList[0]) {
       allocLines.push("해법 · 격주 순환 — " + solList[0].weekly.join(" / "));

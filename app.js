@@ -517,7 +517,7 @@
   }
 
   function onEnterStep2() {
-    var home = S.envs.indexOf("home") >= 0;
+    var home = S.envs[0] === "home";
     $("splitHomeNote").hidden = !home;
     $("splitCard").style.borderColor = home ? "#bfe6df" : "";
     $("splitCard").style.background = home ? "linear-gradient(180deg,#f7fdfc,#fff)" : "";
