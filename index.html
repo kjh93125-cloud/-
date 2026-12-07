@@ -12,7 +12,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="styles.css?v=0.1.8">
+<link rel="stylesheet" href="styles.css?v=0.1.9">
 </head>
 <body>
 <div class="app">
@@ -326,6 +326,22 @@
       <p class="lead">내 비율로 만든 아바타에 목표를 입혀 봅니다. 이 화면은 <b>목표의 모양</b>을 보여주는 미리보기이고, 결과를 보장하지 않습니다.</p>
       <p class="hint" id="modeNote" style="margin:-8px 0 14px"></p>
 
+      <div class="card" id="attCard">
+        <div class="row between">
+          <h3 class="card-title" style="margin:0">이번 주 출석 <span class="badge gray" id="attWeek">—</span></h3>
+          <span class="badge gray" id="attStreak">🔥 연속 0일</span>
+        </div>
+        <div class="att-week" id="attWeekRow" role="list" aria-label="이번 주 출석 도장"></div>
+        <p class="att-line" id="attCompare">오늘 기록을 저장하면 다음 기록부터 지난번과 비교해 드려요.</p>
+        <p class="tiny" id="attToday" style="margin:4px 0 0"></p>
+        <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap">
+          <button type="button" class="btn btn-outline btn-sm" id="btnBackup">내 기록 백업(JSON)</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btnRestore">불러오기</button>
+          <input type="file" id="restoreFile" accept=".json,application/json" hidden>
+        </div>
+        <p class="tiny" style="margin:8px 0 0">기록은 이 폰(브라우저)에만 저장됩니다. 브라우저 데이터를 지우거나 폰을 바꾸면 백업 파일로 옮겨 주세요.</p>
+      </div>
+
       <div id="roadmapBanner5"></div>
 
       <div class="card time-card">
@@ -456,7 +472,7 @@
               <h3 class="card-title" style="margin:0">오늘 운동 완료 기록</h3>
               <span class="badge gray" id="recordBadge">미기록</span>
             </div>
-            <p class="hint" style="margin:6px 0 12px">계획한 시간과 실제로 한 시간을 함께 남깁니다. 후기·복사 리포트에 들어갑니다.</p>
+            <p class="hint" style="margin:6px 0 12px">계획한 시간과 실제로 한 시간을 함께 남깁니다. 이 폰에 저장되어 이번 주 출석 도장과 다음 기록 비교에 쓰이고, 후기·복사 리포트에도 들어갑니다.</p>
             <div class="grid2" style="align-items:start">
               <div class="field" style="margin:0">
                 <label for="actualMin">오늘 실제 운동 시간(분)</label>
@@ -473,6 +489,7 @@
               <button type="button" class="btn btn-outline btn-sm" id="btnActualTarget">목표대로 했어요</button>
             </div>
             <p class="notice ok" id="recordCompare" style="margin-top:12px">계획과 실제 시간을 비교합니다.</p>
+            <p class="tiny" id="setSummary" style="margin:10px 0 0"></p>
             <button type="button" class="btn btn-primary" id="btnSaveRecord" style="margin-top:12px">오늘 기록 저장</button>
           </div>
 
@@ -596,13 +613,13 @@
           <button type="button" class="btn btn-primary" id="btnShare">카톡으로 보내기</button>
           <button type="button" class="btn btn-outline" id="btnCopy">복사</button>
         </div>
-        <button type="button" class="btn btn-dark" id="btnSend" hidden style="margin-top:10px">설정된 곳으로 보내기</button>
-        <p class="hint" id="fbSendState">복사한 뒤 카톡에 붙여넣어 마스터님께 보내 주세요.</p>
+        <button type="button" class="btn btn-dark" id="btnSend" hidden style="margin-top:10px">바로 보내기 — 마스터님 후기함</button>
+        <p class="hint" id="fbSendState">보내면 마스터님 후기함으로 자동 접수됩니다. 카톡·복사도 그대로 됩니다.</p>
       </div>
 
       <div class="notice">
         <span aria-hidden="true">🔐</span>
-        <span>입력한 후기는 이 브라우저에 저장되지 않습니다. 보내기 전까지는 어디에도 전송되지 않습니다.</span>
+        <span>입력한 후기 글은 이 브라우저에 저장되지 않습니다. <b>[바로 보내기]</b>를 눌러야 마스터님 후기함으로 전송됩니다. 운동 기록·출석 도장은 이 폰에만 저장됩니다.</span>
       </div>
     </section>
   </main>
@@ -616,6 +633,15 @@
       <p class="hint-line" id="ctaHint"></p>
     </div>
   </div>
+</div>
+
+<div class="rest-bar" id="restBar" hidden role="status" aria-live="polite">
+  <span class="rest-k">휴식</span>
+  <b class="rest-time num" id="restTime">01:00</b>
+  <span class="rest-track" aria-hidden="true"><i id="restFill"></i></span>
+  <button type="button" class="rest-mini" id="restPause">일시정지</button>
+  <button type="button" class="rest-mini" id="restAdd">+15초</button>
+  <button type="button" class="rest-mini" id="restStop">끝내기</button>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -639,14 +665,15 @@
   </div>
 </div>
 
-<script src="config.js?v=0.1.8"></script>
-<script src="exercises.js?v=0.1.8"></script>
-<script src="analysis.js?v=0.1.8"></script>
-<script src="recommend.js?v=0.1.8"></script>
-<script src="multisport.js?v=0.1.8"></script>
-<script src="avatar.js?v=0.1.8"></script>
-<script src="quests.js?v=0.1.8"></script>
-<script src="feedback.js?v=0.1.8"></script>
-<script src="app.js?v=0.1.8"></script>
+<script src="config.js?v=0.1.9"></script>
+<script src="exercises.js?v=0.1.9"></script>
+<script src="analysis.js?v=0.1.9"></script>
+<script src="recommend.js?v=0.1.9"></script>
+<script src="multisport.js?v=0.1.9"></script>
+<script src="avatar.js?v=0.1.9"></script>
+<script src="quests.js?v=0.1.9"></script>
+<script src="progress.js?v=0.1.9"></script>
+<script src="feedback.js?v=0.1.9"></script>
+<script src="app.js?v=0.1.9"></script>
 </body>
 </html>

@@ -4,28 +4,29 @@
    ============================================================ */
 window.APP_CONFIG = {
   appName: "체형스캔 BETA",
-  version: "0.1.8-beta",
+  version: "0.1.9-beta",
   builtAt: "2026-12-07",
 
   // 마스터님께 후기를 받을 곳 (비워두면 [복사]·[카톡 공유]만 동작)
   feedback: {
     // Google Apps Script 웹앱 / Zapier / Make / Formspree 등 POST를 받는 URL
     webhookUrl: "",
-    // Google Form으로 받고 싶을 때 (action URL + 각 문항 entry ID)
+    // Google Form 자동 수거 (v0.1.9 연결됨)
+    // 설문지: 체형스캔 베타 후기 수거 (v0.1.9) · kjh93125@naver.com Drive
     googleForm: {
-      actionUrl: "",
+      actionUrl: "https://docs.google.com/forms/d/e/1FAIpQLSfZu7MaJKZb05Pjcah0KFjYmAkKD2nzLYdCqvxv_HICxJ2tFg/formResponse",
       fields: {
-        rating: "",
-        liked: "",
-        pain: "",
-        wouldUse: "",
-        name: "",
-        contact: "",
-        meta: ""
+        rating: "entry.468881179",     // 만족도 (1~5)
+        liked: "entry.855033861",      // 좋았던 점
+        pain: "entry.401451868",       // 불편했던 점
+        wouldUse: "entry.2052012306",  // 쓸 의향
+        name: "entry.1178551645",      // 이름 (선택)
+        contact: "entry.335392500",    // 연락처 (선택)
+        meta: "entry.1958859248"       // 리포트 전문
       }
     },
     // 카톡 공유 후 안내 문구
-    note: "복사한 뒤 카톡에 붙여넣어 마스터님께 보내 주세요."
+    note: "[바로 보내기]는 마스터님 후기함으로 자동 접수됩니다. 복사·카톡으로 보내도 됩니다."
   },
 
   analysis: {

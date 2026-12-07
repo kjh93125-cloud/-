@@ -109,6 +109,15 @@
     }
     var d = new Date();
     lines.push("");
+    if (window.Progress) {
+      var wk = window.Progress.week();
+      var st = window.Progress.streak();
+      lines.push("· 출석: 이번 주 " + wk.count + "/7일" + (st > 0 ? " · 연속 " + st + "일" : ""));
+      var today = window.Progress.today();
+      if (today && Number(today.setsTotal) > 0) {
+        lines.push("· 세트 완료: " + Number(today.setsDone || 0) + "/" + Number(today.setsTotal) + " (저장된 오늘 기록)");
+      }
+    }
     lines.push("· 앱 버전 " + CFG.version + " · " + d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate())
       + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()));
     return lines.join("\n");
@@ -145,24 +154,57 @@
     return copy(text).then(function () { return { shared: false, copied: true }; });
   }
 
-  function formUrl(s, text) {
+  /* Google Form의 entry ID로 문항 값을 만듭니다. */
+  function formFields(s, text) {
     var f = CFG.feedback.googleForm;
-    if (!f || !f.actionUrl) return "";
-    var q = [];
-    function add(k, v) { if (f.fields[k] && v) q.push(encodeURIComponent(f.fields[k]) + "=" + encodeURIComponent(v)); }
-    add("rating", String(s.rating || ""));
+    if (!f || !f.actionUrl) return null;
+    var out = {};
+    function add(k, v) {
+      if (f.fields[k] && v != null && String(v) !== "") out[f.fields[k]] = String(v);
+    }
+    add("rating", s.rating || "");
     add("liked", s.fbGood || "");
     add("pain", s.fbBad || "");
     add("wouldUse", INTENT[s.intent] || "");
     add("name", s.fbName || "");
     add("contact", s.fbContact || "");
     add("meta", text);
-    return f.actionUrl + (f.actionUrl.indexOf("?") >= 0 ? "&" : "?") + q.join("&");
+    return out;
+  }
+
+  /* 새 탭을 열지 않고 숨은 iframe으로 폼에 제출합니다(화면 유지). */
+  var FRAME = "fbSinkFrame";
+  function submitForm(action, fields) {
+    var frame = document.getElementById(FRAME);
+    if (!frame) {
+      frame = document.createElement("iframe");
+      frame.id = FRAME;
+      frame.name = FRAME;
+      frame.title = "후기 전송";
+      frame.setAttribute("aria-hidden", "true");
+      frame.style.cssText = "position:fixed;left:-9999px;top:0;width:1px;height:1px;border:0;";
+      document.body.appendChild(frame);
+    }
+    var form = document.createElement("form");
+    form.method = "POST";
+    form.action = action;
+    form.target = FRAME;
+    form.style.display = "none";
+    Object.keys(fields).forEach(function (k) {
+      var input = document.createElement("input");
+      input.type = "hidden";
+      input.name = k;
+      input.value = fields[k];
+      form.appendChild(input);
+    });
+    document.body.appendChild(form);
+    form.submit();
+    setTimeout(function () { if (form.parentNode) form.parentNode.removeChild(form); }, 2000);
   }
 
   function send(s, text) {
     var hook = CFG.feedback.webhookUrl;
-    var url = formUrl(s, text);
+    var fields = formFields(s, text);
     if (hook) {
       return fetch(hook, {
         method: "POST",
@@ -186,7 +228,10 @@
         return { ok: true };
       });
     }
-    if (url) { window.open(url, "_blank"); return Promise.resolve({ ok: true, form: true }); }
+    if (fields) {
+      submitForm(CFG.feedback.googleForm.actionUrl, fields);
+      return Promise.resolve({ ok: true, form: true });
+    }
     return Promise.resolve({ ok: false });
   }
 

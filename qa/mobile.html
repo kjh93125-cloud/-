@@ -11,7 +11,7 @@
 </style>
 </head>
 <body>
-<div id="wrap"><iframe id="app" src="../index.html?v=0.1.8"></iframe></div>
+<div id="wrap"><iframe id="app" src="../index.html?v=0.1.9"></iframe></div>
 <div id="err">booting…</div>
 <script>
   // 같은 출처 iframe의 런타임 에러를 모읍니다(로드 이후부터).
@@ -27,11 +27,14 @@
   window.addEventListener("error", function (e) { window.__errs.push("top " + e.message); paint(); });
   function paint() {
     var w = i.contentWindow;
-    var ok = !!(w && w.APP_CONFIG && w.Quests && w.Exercises && w.MultiSport);
+    var ok = !!(w && w.APP_CONFIG && w.Quests && w.Exercises && w.MultiSport && w.Progress);
+    var sw = "-";
+    try { sw = w.document.documentElement.scrollWidth; } catch (e) {}
     document.getElementById("err").textContent =
       "version: " + (w && w.APP_CONFIG ? w.APP_CONFIG.version : "-") +
       "\nglobals: " + (ok ? "ok" : "MISSING") +
       "\nexercises: " + (w && w.Exercises ? w.Exercises.count : "-") +
+      "\nscrollWidth: " + sw +
       "\nerrors: " + window.__errs.length + (window.__errs.length ? "\n" + window.__errs.join("\n") : "");
   }
   setTimeout(paint, 800);
