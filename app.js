@@ -33,7 +33,7 @@
     scheduleMode: "fixed", schedule: { "월": 0, "화": 0, "수": 0, "목": 0, "금": 0, "토": 0, "일": 0 },
     equalSplit: false, sportsOrder: [], orderOpen: false,
     filterSport: "all", condition: "ok", boost: false, homeOnly: false, joints: [],
-    baMode: "side",
+    baMode: "overlay",
     wizard: { stage: "now", nowId: null, goalId: null, rec: null, params: null },
     boundWizard: false, boundToday: false
   };

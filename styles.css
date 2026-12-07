@@ -619,7 +619,7 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 /* 자세 가이드 */
 .guide-meta { display: flex; gap: 6px; margin-bottom: 10px; }
 .guide-fig {
-  margin: 2px 0 12px; padding: 6px 4px 2px; border-radius: 14px;
+  margin: 2px auto 12px; padding: 6px 4px 2px; border-radius: 14px; max-width: 460px;
   background: linear-gradient(180deg, #f6fcfb 0%, #eef3f7 100%);
   border: 1px solid var(--line);
 }
@@ -943,7 +943,7 @@ body.resting .toast { bottom: 158px; }
 .segmented.compact { width: auto; flex: 0 0 auto; }
 .segmented.compact .seg { font-size: 11px; padding: 7px 8px; border-radius: 9px; }
 .ba-stage {
-  position: relative; margin-top: 12px; height: 264px; border-radius: 16px; overflow: hidden;
+  position: relative; margin: 12px auto 0; height: 264px; max-width: 380px; border-radius: 16px; overflow: hidden;
   background: radial-gradient(90% 70% at 50% 0%, #eefaf8 0%, #f6fafb 60%, #eef3f7 100%);
   border: 1px solid var(--line);
 }
@@ -964,7 +964,7 @@ body.resting .toast { bottom: 158px; }
 .ba-badge.w b { color: #0f766e; }
 .ba-badge.keep { opacity: .7; }
 .ba-badge.keep b { color: var(--sub); }
-.ba-side { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.ba-side { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px auto 0; max-width: 380px; }
 
 /* v0.2.1 — 통합 비교 카드: 시점 칩 + 슬라이더 */
 .ba-when { margin-top: 10px; }

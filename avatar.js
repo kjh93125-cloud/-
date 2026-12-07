@@ -204,13 +204,13 @@
       var grow = r.pct > 0;
       var color = grow ? ORANGE : MINT;
       var real = Math.abs(r.g - r.n);
-      var vis = Math.max(real, 0.95);   // 아주 작은 차이도 보이도록 최소 표시 폭
+      var vis = Math.max(real, 1.4);   // 아주 작은 차이도 보이게 최소 표시 폭
       var pad = (vis - real) / 2;
       [1, -1].forEach(function (sign) {
         var xn = 50 + sign * r.n, xg = 50 + sign * r.g;
         var x1 = Math.min(xn, xg) - pad, x2 = Math.max(xn, xg) + pad;
-        out += '<rect x="' + f(x1) + '" y="' + f(r.yy - 1.6) + '" width="' + f(x2 - x1) +
-          '" height="3.2" rx="0.7" fill="' + color + '" opacity="0.5"/>';
+        out += '<rect x="' + f(x1) + '" y="' + f(r.yy - 1.9) + '" width="' + f(x2 - x1) +
+          '" height="3.8" rx="0.8" fill="' + color + '" opacity="0.55"/>';
         var outSide = sign > 0 ? x2 + 1.15 : x1 - 1.15;
         var dir = sign > 0 ? (grow ? 1 : -1) : (grow ? -1 : 1);
         out += arrow(outSide, r.yy, dir, color);
