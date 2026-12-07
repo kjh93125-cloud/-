@@ -151,6 +151,7 @@
     /* 이전 서비스워커 캐시가 새 파일을 가리지 않게 정리 */
     try {
       var regs = await navigator.serviceWorker.getRegistrations();
+      regs = regs.filter(function (r) { return (r.scope || "").indexOf("/preview/") >= 0; });
       await Promise.all(regs.map(function (r) { return r.unregister(); }));
       var ks = await caches.keys();
       await Promise.all(ks.filter(function (k) { return k.indexOf("bodyscan-") === 0; }).map(function (k) { return caches.delete(k); }));
