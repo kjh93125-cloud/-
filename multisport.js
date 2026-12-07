@@ -87,9 +87,13 @@
   function splitLine(sessions, sports, main) {
     var sp = split(sessions, sports, main);
     if (sp.length < 2) return "";
-    return sp.map(function (s, i) {
+    var active = sp.filter(function (s) { return s.sessions > 0; });
+    var zero = sp.filter(function (s) { return s.sessions === 0; }).map(function (s) { return s.label; });
+    var line = active.map(function (s, i) {
       return (i === 0 ? "1순위 " : i === 1 ? "보조 " : "서브 ") + s.label + " " + s.pct + "%";
     }).join(" · ");
+    if (zero.length) line += " · " + zero.join("·") + "는 격주 회복";
+    return line;
   }
 
   function build(o) {
@@ -145,7 +149,8 @@
     }
 
     var allocLines = sp.map(function (s, idx) {
-      return (idx === 0 ? "1순위 " : idx === 1 ? "보조 " : "서브 ") + s.label + " — 주 " + s.sessions + "회 (" + s.pct + "%)";
+      var who = idx === 0 ? "1순위 " : idx === 1 ? "보조 " : "서브 ";
+      return who + s.label + " — " + (s.sessions > 0 ? "주 " + s.sessions + "회 (" + s.pct + "%)" : "격주 회복(이번 주 0회)");
     });
     var t = Number(o.sessionMin) || 40;
     var secLen = t <= 25 ? Math.max(10, t - 5) : Math.max(20, t - 10);

@@ -605,7 +605,7 @@
         '<div class="row between"><h3 class="card-title" style="margin:0">종목 배분 · ' + esc(names) + '</h3>' +
         '<span class="badge">1순위 ' + esc(window.MultiSport.label(m.mainKey)) + ' ' + (m.split[0] ? m.split[0].pct : 100) + '%</span></div>' +
         '<p class="hint" style="margin:8px 0 0">' + m.split.map(function (s, i) {
-          return (i === 0 ? "1순위 " : i === 1 ? "보조 " : "") + esc(s.label) + " 주 " + s.sessions + "회";
+          return (i === 0 ? "1순위 " : i === 1 ? "보조 " : "") + esc(s.label) + (s.sessions > 0 ? " 주 " + s.sessions + "회" : " 격주");
         }).join(" · ") + ' — 오늘 본운동도 1순위 종목이 맨 앞에 들어갑니다.</p>' +
         (m.brake ? '<p class="notice warn" style="margin-top:10px"><span aria-hidden="true">🛑</span><span>' + esc(m.brake) + '</span></p>' : "") +
         '<p class="tiny" style="margin-top:10px">병행 장점·단점·안전 증량 순서는 STEP 4의 <b>다중 종목 병행 분석</b> 카드에 있습니다.</p>' +
