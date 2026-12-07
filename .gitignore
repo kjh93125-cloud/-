@@ -1,3 +1,5 @@
 _qa/
 _build/
 _backup/
+_scripts/__pycache__/
+_qa/__pycache__/

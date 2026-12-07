@@ -45,7 +45,12 @@
       pallof: [0.10, 0.14, 0.18, 0.23],
       chop: [0.12, 0.16, 0.21, 0.27],
       pullthru: [0.10, 0.14, 0.20, 0.27],
-      pushdown: [0.12, 0.16, 0.22, 0.28]
+      pushdown: [0.12, 0.16, 0.22, 0.28],
+      /*@v070:equip 기구·케이블 전용 그룹 — 맨몸으로 새지 않게 별도 비율을 둡니다. */
+      pecDeck: [0.10, 0.15, 0.22, 0.30],
+      upright: [0.10, 0.15, 0.20, 0.26],
+      backExt: [0.08, 0.12, 0.18, 0.25],
+      legRaise: [0.02, 0.035, 0.05, 0.08]
     },
     female: {
       squat: [0.25, 0.40, 0.62, 0.85],
@@ -76,8 +81,28 @@
       pallof: [0.10, 0.12, 0.15, 0.19],
       chop: [0.10, 0.13, 0.17, 0.22],
       pullthru: [0.08, 0.12, 0.16, 0.22],
-      pushdown: [0.10, 0.13, 0.17, 0.22]
+      pushdown: [0.10, 0.13, 0.17, 0.22],
+      pecDeck: [0.07, 0.10, 0.15, 0.21],
+      upright: [0.07, 0.10, 0.14, 0.19],
+      backExt: [0.06, 0.09, 0.13, 0.18],
+      legRaise: [0.015, 0.025, 0.04, 0.06]
     }
+  };
+
+  /*@v070:equip*/
+  /* 이름만으로는 규칙이 잘못 잡히는 기구 — 정확한 이름표를 규칙보다 먼저 봅니다.
+     (펙덱·T바 로우·업라이트 로우·케이블 챱·백 익스텐션·행잉 레그 레이즈·케이블/펙덱 플라이) */
+  var EQUIP = {
+    "펙덱": { kind: "machine", group: "pecDeck", f: 1.0 },
+    "케이블 플라이": { kind: "machine", group: "pecDeck", f: 0.7 },
+    "펙덱 플라이": { kind: "machine", group: "pecDeck", f: 0.8 },
+    "T바 로우": { kind: "machine", group: "mRow", f: 1.0 },
+    "업라이트 로우": { kind: "machine", group: "upright", f: 1.0 },
+    "케이블 챱": { kind: "machine", group: "chop", f: 1.0 },
+    "백 익스텐션": { kind: "machine", group: "backExt", f: 1.0 },
+    "행잉 레그 레이즈": { kind: "machine", group: "legRaise", f: 1.0 },
+    "인버티드 로우": { kind: "machine", group: "mRow", f: 0.5 },
+    "스미스 머신 스쿼트": { kind: "machine", group: "squat", f: 1.0 }
   };
 
   /* 이름 → 기구·운동 패턴. 위에서부터 먼저 맞는 규칙이 이깁니다. */
@@ -91,10 +116,14 @@
     { re: /페이스풀|케이블 Y 레이즈/, kind: "machine", group: "facepull", f: 1.0 },
     { re: /케이블 크런치/, kind: "machine", group: "cabCrunch", f: 1.0 },
     { re: /팔로프/, kind: "machine", group: "pallof", f: 1.0 },
-    { re: /케이블 챕|챕/, kind: "machine", group: "chop", f: 1.0 },
+    { re: /케이블 챕|케이블 챱|챕|챱/, kind: "machine", group: "chop", f: 1.0 },
     { re: /케이블 풀스루/, kind: "machine", group: "pullthru", f: 1.0 },
     { re: /푸시다운|케이블 익스텐션/, kind: "machine", group: "pushdown", f: 1.0 },
-    { re: /케이블 로우|시티드 로우/, kind: "machine", group: "mRow", f: 1.0 },
+    { re: /케이블 로우|시티드 로우|T바 로우|인버티드 로우/, kind: "machine", group: "mRow", f: 1.0 },
+    { re: /케이블 플라이|펙덱 플라이|펙덱/, kind: "machine", group: "pecDeck", f: 1.0 },
+    { re: /업라이트 로우/, kind: "machine", group: "upright", f: 1.0 },
+    { re: /백 익스텐션/, kind: "machine", group: "backExt", f: 1.0 },
+    { re: /행잉 레그 레이즈/, kind: "machine", group: "legRaise", f: 1.0 },
     /* 덤벨 (덤벨 벤치프레스가 바벨 벤치로 잡히지 않게 바벨보다 먼저) */
     { re: /고블릿/, kind: "dumbbell", group: "dbGoblet", f: 1.0, perHand: false },
     { re: /덤벨 .*벤치|덤벨 프레스|덤벨 체스트/, kind: "dumbbell", group: "dbPress", f: 1.0 },
@@ -146,7 +175,9 @@
   }
 
   function classify(name, env) {
-    var s = String(name || "");
+    var s = String(name || "").trim();
+    /*@v070:equipfirst 이름표가 있는 기구는 정규식 추측보다 먼저 확정합니다. */
+    if (EQUIP[s]) return EQUIP[s];
     for (var i = 0; i < RULES.length; i++) {
       if (RULES[i].re.test(s)) return RULES[i];
     }

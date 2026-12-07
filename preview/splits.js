@@ -186,39 +186,73 @@
     return null;
   }
 
+  /*@v070:sched*/
   /* 7일 순환 맵 — 각 칸에 Day 번호·라벨·오늘 표시 */
-  function weekMap(key, sessions, date) {
-    var week = cycle(key, sessions);
+  function weekMap(key, sessions, date, schedDays, curIdx) {
     var seq = seqFor(key, sessions);
     var today = dowIndex(date);
-    var count = 0;
-    return week.map(function (t, i) {
-      var tr = t !== "rest";
-      var no = 0;
-      if (tr) { no = (count % seq.length) + 1; count++; }
-      return {
-        dow: ["월", "화", "수", "목", "금", "토", "일"][i],
-        key: t, label: tr ? LABEL[t] : "쉼", rest: !tr,
-        dayNo: no, today: i === today
-      };
+    var days = (schedDays && schedDays.length ? schedDays : (SLOTS[clampSessions(sessions)] || SLOTS[3])).slice(0);
+    days.sort(function (a, b) { return a - b; });
+    var idx = Math.max(0, Math.round(Number(curIdx) || 0)) % seq.length;
+    var DOW = ["월", "화", "수", "목", "금", "토", "일"];
+    var map = [];
+    for (var i = 0; i < 7; i++) {
+      map.push({ dow: DOW[i], key: "rest", label: "쉼", rest: true, dayNo: 0, today: i === today });
+    }
+    var paint = function (d, k) {
+      map[d].rest = false;
+      map[d].key = seq[k];
+      map[d].label = LABEL[seq[k]];
+      map[d].dayNo = k + 1;
+    };
+    /* 오늘 = 진행 중인 Day. 오늘부터 앞으로 이어 세고, 지난 날은 거꾸로 셉니다. */
+    var k = idx;
+    for (var f = 0; f < 7; f++) {
+      var d = (today + f) % 7;
+      if (days.indexOf(d) < 0) continue;
+      if (f > 0) k = (k + 1) % seq.length;
+      paint(d, k);
+    }
+    k = idx;
+    for (var b = 1; b < 7; b++) {
+      var db = (today - b + 7) % 7;
+      if (days.indexOf(db) < 0) continue;
+      k = (k - 1 + seq.length) % seq.length;
+      paint(db, k);
+    }
+    return map;
+  }
+
+  /* 사용자의 운동 요일 — 없으면 주 N회 기본 슬롯을 씁니다. */
+  function schedDaysOf(sched, sessions) {
+    var src = sched && Array.isArray(sched.days) ? sched.days : [];
+    var out = [];
+    src.forEach(function (v) {
+      var n = Number(v);
+      if (isFinite(n) && n >= 0 && n <= 6 && out.indexOf(n) < 0) out.push(n);
     });
+    if (!out.length) out = (SLOTS[clampSessions(sessions)] || SLOTS[3]).slice();
+    out.sort(function (a, b) { return a - b; });
+    return out;
   }
 
   /* 오늘의 Day */
-  function today(st, date) {
+  function today(st, date, sched) {
     st = st || {};
     var key = DEFS[st.key] ? st.key : "full";
     var sessions = clampSessions(st.sessions || 3);
     var seq = seqFor(key, sessions);
-    var week = cycle(key, sessions);
     var dow = dowIndex(date);
+    /*@v070:sched*/ /* 고정 SLOTS 대신 사용자가 실제로 운동하는 요일을 봅니다. */
+    var schedDays = schedDaysOf(sched, sessions);
+    var force = !!(sched && sched.force);
     var dayNoOf = function (i) { return (i % seq.length) + 1; };
     var idx0 = Math.max(0, Math.round(Number(st.dayIndex) || 0)) % seq.length;
     var nextInfo = function (i) {
       var j = (i + 1) % seq.length;
       return { key: seq[j], label: LABEL[seq[j]], dayNo: dayNoOf(j) };
     };
-    var map = weekMap(key, sessions, date);
+    var map = weekMap(key, sessions, date, schedDays, idx0);
 
     /* 오늘 이미 세션을 마쳤으면, 오늘 한 Day를 그대로 보여 주고
        다음 훈련일만 다음 순서로 넘깁니다(하루에 표가 바뀌지 않게). */
@@ -234,11 +268,18 @@
       };
     }
 
-    if (week[dow] === "rest") {
+    if (schedDays.indexOf(dow) < 0 && !force) {
+      var nextDow = dow;
+      for (var q = 1; q <= 7; q++) {
+        var dd = (dow + q) % 7;
+        if (schedDays.indexOf(dd) >= 0) { nextDow = dd; break; }
+      }
+      var DOWL = ["월", "화", "수", "목", "금", "토", "일"];
       return {
-        rest: true, key: "", label: "회복일", dayNo: 0,
+        rest: true, key: "", label: "회복일", dayNo: 0, pullable: true,
         next: nextInfo(idx0), recovery: false,
-        note: "오늘은 쉼 — 10분 걷기·가동성으로 회복합니다. 다음 훈련일은 같은 순서로 이어집니다.",
+        note: "오늘은 계획상 쉼 — 10분 걷기·가동성으로 회복합니다. 다음 훈련일(" + DOWL[nextDow] + "요일)은 Day " +
+          (idx0 + 1) + " · " + LABEL[seq[idx0]] + "입니다. 오늘 하고 싶으면 [오늘 당기기]를 누르세요.",
         week: map, split: key, splitName: DEFS[key].name
       };
     }
@@ -269,9 +310,10 @@
   }
 
   /* 세션 완료 → 그 부위 마지막 훈련일 기록 + 다음 Day로 */
-  function complete(st, date) {
+  /*@v070:sched 완료 처리도 오늘과 같은 스케줄을 봐야 Day가 어긋나지 않습니다. */
+  function complete(st, date, sched) {
     st = st || {};
-    var t = today(st, date);
+    var t = today(st, date, sched);
     var k = dayKey(date);
     var out = {
       key: DEFS[st.key] ? st.key : "full",

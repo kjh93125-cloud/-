@@ -35,7 +35,10 @@
     return "1순위 " + nm(main) + " + " + list.filter(function (k) { return k !== main; }).map(nm).join("·");
   }
 
-  function buildText(s) {
+  /*@v070:consent*/
+  /* core=true 면 후기 글만 — 키·체중·체형 비율·운동 기록은 넣지 않습니다. */
+  function buildText(s, opts) {
+    var core = !!(opts && opts.core);
     var scan = s.scan || {};
     var rec = s.rec || {};
     var lines = [];
@@ -46,6 +49,13 @@
     lines.push("· 불편한 점: " + (s.fbBad || "—"));
     if (s.fbName) lines.push("· 이름: " + s.fbName);
     if (s.fbContact) lines.push("· 연락처: " + s.fbContact);
+    if (core) {
+      /* 후기 글만 전송 — 개인정보 미동의 */
+      var dc = new Date();
+      lines.push("");
+      lines.push("· 앱 버전 " + CFG.version + " · " + dc.getFullYear() + "-" + pad(dc.getMonth() + 1) + "-" + pad(dc.getDate()));
+      return lines.join("\n");
+    }
     lines.push("");
     lines.push("· 프로필: " + (s.gender === "female" ? "여성" : "남성") + " · " + s.height + "cm · " + s.weight + "kg"
       + " · 주종목 " + sportText(s)
@@ -202,9 +212,14 @@
     setTimeout(function () { if (form.parentNode) form.parentNode.removeChild(form); }, 2000);
   }
 
-  function send(s, text) {
+  function send(s, text, consent) {
     var hook = CFG.feedback.webhookUrl;
+    /*@v070:consent 동의 없으면 순수 후기 텍스트만 보냅니다. */
+    var allowMeta = consent === true;
+    if (!allowMeta) text = buildText(s, { core: true });
     var fields = formFields(s, text);
+    var sent = { consent: allowMeta, core: !allowMeta, text: text };
+    window.Feedback.lastSend = sent;
     if (hook) {
       return fetch(hook, {
         method: "POST",
@@ -235,8 +250,16 @@
     return Promise.resolve({ ok: false });
   }
 
+  /* 전송 항목 미리보기(프로필·체형·운동 기록 부분만) */
+  function metaText(s) {
+    var full = buildText(s).split("\n");
+    var core = buildText(s, { core: true }).split("\n");
+    return full.filter(function (l) { return core.indexOf(l) < 0; }).join("\n");
+  }
+
   window.Feedback = {
     buildText: buildText,
+    metaText: metaText,
     copy: copy,
     share: share,
     send: send,

@@ -13,10 +13,11 @@
 <link rel="apple-touch-icon" href="icon.svg">
 <link rel="manifest" href="manifest.webmanifest">
 <!--@v040:qaerr--><script>window.__QA_ERRORS__=[];(function(){var push=function(m){try{window.__QA_ERRORS__.push(String(m))}catch(e){}};window.addEventListener("error",function(e){push((e.message||"error")+" @"+(e.filename||"")+":"+(e.lineno||0))});window.addEventListener("unhandledrejection",function(e){push("promise: "+((e.reason&&e.reason.message)||e.reason))});var ce=console.error;console.error=function(){push("console: "+Array.prototype.join.call(arguments," "));ce.apply(console,arguments)};})();</script>
-<link rel="stylesheet" href="styles.css?v=0.6.0">
-<!--@v040:link--><link rel="stylesheet" href="v040.css?v=0.6.0">
-<!--@v050:link--><link rel="stylesheet" href="v050.css?v=0.6.0">
-<!--@v060:link--><link rel="stylesheet" href="v060.css?v=0.6.0">
+<link rel="stylesheet" href="styles.css?v=0.7.0">
+<!--@v040:link--><link rel="stylesheet" href="v040.css?v=0.7.0">
+<!--@v050:link--><link rel="stylesheet" href="v050.css?v=0.7.0">
+<!--@v060:link--><link rel="stylesheet" href="v060.css?v=0.7.0">
+<!--@v070:link--><link rel="stylesheet" href="v070.css?v=0.7.0">
 </head>
 <body>
 <div class="app" id="appShell">
@@ -225,6 +226,17 @@
           <p class="tiny" style="margin-top:10px">결과는 기록·비교용이며 의료 목적이 아닙니다. 통증이 계속되면 의료기관 상담을 권합니다.</p>
         </div>
 
+        <!--@v070:restore-->
+        <div class="card">
+          <div class="row between">
+            <div>
+              <h3 class="card-title" style="margin:0">기기를 바꾸셨나요?</h3>
+              <p class="hint" style="margin:6px 0 0">이전 기기에서 내려받은 백업 JSON을 넣으면 프로필·체형·무게·교체 설정까지 그대로 복원됩니다.</p>
+            </div>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" id="btnRestoreOnb" style="margin-top:10px">백업 파일로 복원</button>
+        </div>
+
         <div class="card">
           <div class="row between">
             <div>
@@ -405,6 +417,11 @@
               <li data-k="select"><span class="dot">✓</span>5각도 선별·품질 확인</li>
               <li data-k="measure"><span class="dot">✓</span>비율 계측</li>
             </ul>
+          </div>
+          <!--@v070:cancel-->
+          <button type="button" class="btn btn-outline btn-sm" id="btnScanCancel" hidden>분석 취소</button>
+          <div class="notice warn" id="scanStall" hidden>
+            <span aria-hidden="true">⏳</span><span id="scanStallText">응답이 없습니다.</span>
           </div>
           <div class="frames" id="frameGrid" aria-label="선별된 프레임"></div>
           <p class="tiny" id="frameNote" style="margin-top:8px"></p>
@@ -840,6 +857,21 @@
           <p class="preview-note" id="fbPreview">후기를 입력하면 여기에 정리됩니다.</p>
         </div>
 
+        <!--@v070:consent-->
+        <div class="card" id="fbConsentCard">
+          <h3 class="card-title" style="margin:0 0 6px">[바로 보내기] 전송 항목</h3>
+          <p class="small" style="margin:0 0 8px">[바로 보내기]는 마스터님 후기함(<b>Google Forms · Google LLC(미국) 수탁</b>)으로 보냅니다. 아래에 동의하지 않으면 <b>후기 글만</b> 전송되고 키·체중·체형 비율·운동 기록은 보내지 않습니다.</p>
+          <label class="fb-consent" for="fbMetaConsent">
+            <input type="checkbox" id="fbMetaConsent">
+            <span>키·체중·체형 비율·운동 기록 요약도 함께 보내는 데 동의합니다. (선택 · 기본 해제)</span>
+          </label>
+          <details class="fb-meta">
+            <summary>함께 보내는 항목 보기</summary>
+            <pre id="fbMetaPreview"></pre>
+          </details>
+          <p class="tiny" style="margin:8px 0 0">보관: 후기 검토 목적 · 최대 90일 · 동의하지 않아도 후기 텍스트 전송·복사·카톡 공유는 그대로 됩니다.</p>
+        </div>
+
         <div class="card">
           <div class="btn-row">
             <button type="button" class="btn btn-primary" id="btnShare">카톡으로 보내기</button>
@@ -919,32 +951,32 @@
 </div>
 
 <!--@v040:scripts-->
-<script src="scope.js?v=0.6.0"></script>
-<script src="plates.js?v=0.6.0"></script>
-<script src="endurance.js?v=0.6.0"></script>
-<script src="body3d-api.js?v=0.6.0"></script>
-<script src="preview-ui.js?v=0.6.0"></script>
-<script src="config.js?v=0.6.0"></script>
-<script src="exercises.js?v=0.6.0"></script>
-<script src="exercise-figs.js?v=0.6.0"></script>
-<script src="analysis.js?v=0.6.0"></script>
-<script src="recommend.js?v=0.6.0"></script>
-<script src="multisport.js?v=0.6.0"></script>
-<script src="avatar.js?v=0.6.0"></script>
-<script src="weights.js?v=0.6.0"></script>
-<script src="log.js?v=0.6.0"></script>
-<script src="progression.js?v=0.6.0"></script>
-<script src="splits.js?v=0.6.0"></script>
-<script src="quests.js?v=0.6.0"></script>
-<script src="progress.js?v=0.6.0"></script>
-<script src="feedback.js?v=0.6.0"></script>
-<script src="app.js?v=0.6.0"></script>
+<script src="scope.js?v=0.7.0"></script>
+<script src="plates.js?v=0.7.0"></script>
+<script src="endurance.js?v=0.7.0"></script>
+<script src="body3d-api.js?v=0.7.0"></script>
+<script src="preview-ui.js?v=0.7.0"></script>
+<script src="config.js?v=0.7.0"></script>
+<script src="exercises.js?v=0.7.0"></script>
+<script src="exercise-figs.js?v=0.7.0"></script>
+<script src="analysis.js?v=0.7.0"></script>
+<script src="recommend.js?v=0.7.0"></script>
+<script src="multisport.js?v=0.7.0"></script>
+<script src="avatar.js?v=0.7.0"></script>
+<script src="weights.js?v=0.7.0"></script>
+<script src="log.js?v=0.7.0"></script>
+<script src="progression.js?v=0.7.0"></script>
+<script src="splits.js?v=0.7.0"></script>
+<script src="quests.js?v=0.7.0"></script>
+<script src="progress.js?v=0.7.0"></script>
+<script src="feedback.js?v=0.7.0"></script>
+<script src="app.js?v=0.7.0"></script>
 <!--@v050:scripts-->
-<script src="feature-ui.js?v=0.6.0"></script>
-<script src="charts.js?v=0.6.0"></script>
-<script src="data-admin.js?v=0.6.0"></script>
+<script src="feature-ui.js?v=0.7.0"></script>
+<script src="charts.js?v=0.7.0"></script>
+<script src="data-admin.js?v=0.7.0"></script>
 <!--@v060:scripts-->
-<script src="livecam.js?v=0.6.0"></script>
-<script src="v060.js?v=0.6.0"></script>
+<script src="livecam.js?v=0.7.0"></script>
+<script src="v060.js?v=0.7.0"></script>
 </body>
 </html>
