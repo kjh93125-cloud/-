@@ -459,10 +459,17 @@ export async function createViewer(container, opts) {
     renderer.render(scene, camera);
   }
 
+  /* ResizeObserver 콜백에서 바로 캔버스 크기를 바꾸면 "loop completed with undelivered
+     notifications" 경고가 콘솔에 찍힙니다. 다음 프레임으로 미뤄 한 번만 처리합니다. */
+  let resizeRaf = 0;
+  function scheduleResize() {
+    if (resizeRaf) return;
+    resizeRaf = requestAnimationFrame(() => { resizeRaf = 0; resize(); });
+  }
   if ("ResizeObserver" in window) {
-    new ResizeObserver(() => resize()).observe(wrap);
+    new ResizeObserver(() => scheduleResize()).observe(wrap);
   } else {
-    window.addEventListener("resize", resize);
+    window.addEventListener("resize", () => scheduleResize());
   }
 
   resize();

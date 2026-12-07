@@ -193,6 +193,9 @@
       renderAttendance(); renderVolumeCard();
       /*@v040:endurance*/
       if (window.Endurance) { try { window.Endurance.render(); } catch (e) { /* 무시 */ } }
+      /*@v050:charts*/
+      if (window.Charts) { try { window.Charts.render(); } catch (e) { /* 무시 */ } }
+      if (window.DataAdmin) { try { window.DataAdmin.refresh(); } catch (e) { /* 무시 */ } }
     }
     if (name === "review") { renderStep6(); }
   }

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ko">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>v0.4.0 단위 점검 — 원판·수영/러닝</title>
+<title>v0.5.0 단위 점검 — 원판·수영/러닝·성장차트</title>
 <style>
  body{font:13px/1.6 -apple-system,"Segoe UI",system-ui,sans-serif;margin:0;padding:16px;background:#f6f8fa;color:#101828}
  h1{font-size:16px;margin:0 0 6px} p.hint{color:#667085;margin:0 0 12px;font-size:12px}
@@ -9,7 +9,7 @@
  .pass{color:#6ee7b7}.fail{color:#fca5a5}.info{color:#93c5fd}
 </style></head>
 <body>
-<h1>원판 계산기 · 수영/러닝 기록 단위 점검</h1>
+<h1>원판 계산기 · 수영/러닝 · 성장차트 단위 점검</h1>
 <p class="hint">메모리 저장소에서 모듈만 직접 시험합니다(실제 기록·운영 데이터와 무관).</p>
 <div id="out">실행 중…</div>
 <script>
@@ -46,9 +46,10 @@
   }
 
   (async function () {
-    try { await load("../plates.js?b=" + Date.now()); await load("../endurance.js?b=" + Date.now()); }
+    try { await load("../plates.js?b=" + Date.now()); await load("../endurance.js?b=" + Date.now());
+      await load("../exercises.js?b=" + Date.now()); await load("../log.js?b=" + Date.now()); await load("../charts.js?b=" + Date.now()); }
     catch (e) { log("모듈 로드 실패 " + e.message); return done(); }
-    if (!window.Plates || !window.Endurance) { log("모듈 누락"); return done(); }
+    if (!window.Plates || !window.Endurance || !window.Log || !window.Charts) { log("모듈 누락"); return done(); }
 
     var P = window.Plates;
     function eq(label, got, want) { if (String(got) === String(want)) ok(label, "→ " + got); else bad(label, "기대 " + want + " / 실제 " + got); }
@@ -95,6 +96,26 @@
     eq("삭제 후 0건", E.recent(5).length, 0);
     E.importData(exp);
     eq("백업 복원 후 2건", E.recent(5).length, 2);
+
+    /* 성장 차트 — 주간 볼륨·1RM·페이스·부위 세트 */
+    var L = window.Log, C = window.Charts;
+    function dayBack(n) { var d = new Date(today.getTime() - n * 86400000); return key(d); }
+    var d0 = todayKey, d8 = dayBack(8);
+    L.setSet("바벨 백스쿼트", 0, { kg: 40, reps: 8, done: true }, d0);
+    L.setSet("바벨 백스쿼트", 0, { kg: 40, reps: 8, done: true }, d8);
+    var vs = C.volumeSeries();
+    eq("주간 볼륨 8주", vs.length, 8);
+    eq("이번 주 볼륨", vs[vs.length - 1].value, 320);
+    eq("8주 합계(오늘+8일 전)", vs.reduce(function (a, w) { return a + w.value; }, 0), 640);
+    var ser = C.e1rmSeries("바벨 백스쿼트");
+    eq("1RM 추이 점 2개", ser.length, 2);
+    eq("1RM 값(Epley)", ser[ser.length - 1].value, 50.7);
+    eq("1RM 종목 목록", C.exerciseList().length >= 1, true);
+    eq("페이스 추이(수영) 1점", C.paceSeries("swim").length, 1);
+    eq("페이스 값 140초/100m", Math.round(C.paceSeries("swim")[0].value), 140);
+    var hs = C.weekSets();
+    eq("부위 세트(하체)", hs.counts["하체"], 1);
+    eq("시간 표기(차트)", C.clock(140), "2:20");
 
     done();
   })();

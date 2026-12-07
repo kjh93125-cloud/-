@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
-승격 전 점검(preflight) — preview/ → 운영(루트) 승격 전에 반드시 통과해야 합니다.
+승격 전 점검(preflight) — preview/ → 운영(루트) 승격 전에 반드시 통과해야 합니다. (v0.5.0)
 
 차단(exit 1) 조건:
   1. preview/ 산출물·신규 모듈 누락
   2. 문법 오류
   3. 저장소(v1·v2) 모듈이 v0.3.0과 달라졌거나 localStorage 키가 사라짐
   4. 승격될 파일에 preview 전용 코드(scope.js·preview-ui.js·PREVIEW 배지·preview 설정)가 남음
-  5. 버전 표기 불일치
+  5. 버전 표기 불일치 · 서비스워커/차트 링크 누락
 """
 import os
 import re
@@ -21,9 +21,14 @@ errors = []
 warnings = []
 
 STORAGE_MODULES = ["log.js", "progress.js", "weights.js", "multisport.js", "progression.js", "splits.js", "quests.js"]
-REQUIRED_PREVIEW = ["index.html", "config.js", "app.js", "plates.js", "endurance.js", "body3d-api.js",
-                    "body3d.js", "anim3d.js", "scope.js", "preview-ui.js", "v040.css",
-                    "assets/body-mesh.bin", "vendor/three.module.js"]
+REQUIRED_PREVIEW = [
+    "index.html", "config.js", "app.js",
+    "plates.js", "endurance.js", "body3d-api.js", "body3d.js", "anim3d.js",
+    "feature-ui.js", "charts.js", "data-admin.js", "sw.js",
+    "scope.js", "preview-ui.js", "v040.css", "v050.css",
+    "assets/body-mesh.bin", "vendor/three.module.js",
+]
+PROMOTED_SCRIPTS = ["feature-ui.js", "charts.js", "data-admin.js"]
 
 
 def read(path):
@@ -54,6 +59,7 @@ def main():
 
     # 2. 문법
     for f in ["app.js", "plates.js", "endurance.js", "body3d-api.js", "body3d.js", "anim3d.js",
+              "feature-ui.js", "charts.js", "data-admin.js", "sw.js",
               "scope.js", "preview-ui.js"]:
         p = os.path.join(PRE, f)
         if os.path.exists(p):
@@ -93,23 +99,36 @@ def main():
     for token in ("scope.js", "preview-ui.js", "PREVIEW 검증용"):
         if token in stripped:
             errors.append("승격본에 preview 전용 코드가 남습니다: " + token)
+    for f in PROMOTED_SCRIPTS:
+        if f not in stripped:
+            errors.append("승격본에 " + f + " 스크립트가 없습니다.")
     if "v040.css" not in stripped:
         errors.append("승격본에 v0.4.0 스타일(v040.css) 링크가 없습니다.")
-    if "0.4.0-preview" in stripped:
+    if "v050.css" not in stripped:
+        errors.append("승격본에 v0.5.0 스타일(v050.css) 링크가 없습니다.")
+    if "0.5.0-preview" in stripped:
         errors.append("승격본 index.html에 preview 버전 표기가 남습니다.")
 
     cfg = read(os.path.join(PRE, "config.js"))
-    cfg_promoted = cfg.replace('version: "0.4.0-preview"', 'version: "0.4.0-beta"')
+    cfg_promoted = cfg.replace('version: "0.5.0-preview"', 'version: "0.5.0-beta"')
     cfg_promoted = re.sub(r"\n\s*preview: true,.*", "", cfg_promoted)
-    cfg_promoted = re.sub(r'\n\s*versionLabel: "v0\.4\.0 미리보기",', "", cfg_promoted)
-    if "preview: true" in cfg_promoted or "0.4.0-preview" in cfg_promoted:
+    cfg_promoted = re.sub(r'\n\s*versionLabel: "v0\.5\.0 미리보기",', "", cfg_promoted)
+    if "preview: true" in cfg_promoted or "0.5.0-preview" in cfg_promoted:
         errors.append("승격본 config.js에 preview 설정이 남습니다.")
 
     # 6. 버전 표기
     for f in ("index.html", "config.js"):
         p = os.path.join(PRE, f)
-        if os.path.exists(p) and "0.4.0" not in read(p):
+        if os.path.exists(p) and "0.5.0" not in read(p):
             errors.append("버전 표기 누락: " + f)
+
+    # 7. 서비스워커 자기검사(상대 경로) · 등록 코드 확인
+    sw = read(os.path.join(PRE, "sw.js")) if os.path.exists(os.path.join(PRE, "sw.js")) else ""
+    if 'new URL("./", self.location.href)' not in sw:
+        errors.append("sw.js 가 상대 경로 기준으로 작성되지 않았습니다.")
+    da = read(os.path.join(PRE, "data-admin.js")) if os.path.exists(os.path.join(PRE, "data-admin.js")) else ""
+    if 'serviceWorker.register("sw.js"' not in da:
+        errors.append("data-admin.js 가 sw.js 를 등록하지 않습니다.")
 
     print("\n[승격 전 점검]")
     if warnings:

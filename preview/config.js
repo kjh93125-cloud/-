@@ -4,9 +4,9 @@
    ============================================================ */
 window.APP_CONFIG = {
   preview: true,          // preview/ 검증용 — 운영 루트와 저장소 분리
-  versionLabel: "v0.4.0 미리보기",
+  versionLabel: "v0.5.0 미리보기",
   appName: "체형스캔 BETA",
-  version: "0.4.0-preview",
+  version: "0.5.0-preview",
   builtAt: "2026-12-07",
 
   // 마스터님께 후기를 받을 곳 (비워두면 [복사]·[카톡 공유]만 동작)

@@ -302,8 +302,13 @@ export async function createAnim(container, opts) {
   }
 
   setPattern(state.pattern);
-  if ("ResizeObserver" in window) new ResizeObserver(resize).observe(wrap);
-  else window.addEventListener("resize", resize);
+  let resizeRaf = 0;
+  function scheduleResize() {
+    if (resizeRaf) return;
+    resizeRaf = requestAnimationFrame(() => { resizeRaf = 0; resize(); });
+  }
+  if ("ResizeObserver" in window) new ResizeObserver(scheduleResize).observe(wrap);
+  else window.addEventListener("resize", scheduleResize);
   resize();
   raf = requestAnimationFrame(frame);
 
