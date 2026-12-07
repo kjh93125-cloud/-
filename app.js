@@ -12,7 +12,7 @@
 
   var S = {
     step: 1,
-    gender: "male", height: 175, weight: 72, sport: "none", sessions: 3,
+    gender: "male", height: 175, weight: 72, sport: "none", sports: [], sportMain: "none", sessions: 3,
     level: "starter", envs: ["home"], sessionMin: 40,
     consent: false, faceOn: false, faceURL: null,
     files: [], source: null,
@@ -22,6 +22,8 @@
     effort: { freq: 3, diet: "80", sleep: "hi" },
     rating: 0, intent: null,
     selfState: "normal",
+    record: { actualMin: null, touched: false, saved: false },
+    plan: null,
     custom: { open: false, rows: [], review: null, started: false, done: false, perf: "same", cond: "ok", note: "" },
     profileDone: false, scanDone: false, questDone: false
   };
@@ -34,7 +36,7 @@
   function profile() {
     return {
       gender: S.gender, height: S.height, weight: S.weight, bmi: bmi(),
-      sport: S.sport, sessions: S.sessions, level: S.level,
+      sport: S.sport, sports: S.sports.slice(), sportMain: S.sportMain, sessions: S.sessions, level: S.level,
       envs: S.envs.slice(), selfState: S.selfState, sessionMin: S.sessionMin
     };
   }
@@ -96,7 +98,7 @@
         break;
       case 5:
         label = "베타 후기 남기기";
-        hint.textContent = "미리보기와 퀘스트는 목표를 바꾸면 다시 계산됩니다.";
+        hint.textContent = "목표나 1회 시간을 바꾸면 미리보기·퀘스트가 다시 계산됩니다.";
         break;
       case 6:
         label = "처음부터 다시 체험";
@@ -104,6 +106,115 @@
         break;
     }
     b.textContent = label;
+  }
+
+  /* ================= 1회 운동 시간(자유 입력) ================= */
+  function planInfo(m) {
+    return window.Quests ? window.Quests.plan(m) : null;
+  }
+
+  function planBreakText(p) {
+    if (!p) return "";
+    var parts = ["체온 " + p.warm, "가동성 " + p.mob];
+    if (p.warmSet > 0) parts.push("웜업 " + p.warmSet);
+    parts.push("본운동 " + p.main, "쿨다운 " + p.cool);
+    return parts.join(" + ") + " = " + p.total + "분";
+  }
+
+  function actualMinutes() {
+    return S.record.actualMin == null ? S.sessionMin : S.record.actualMin;
+  }
+
+  function applySessionMin(v, src, commit) {
+    var n = Math.round(Number(v));
+    if (isNaN(n)) return;
+    if (!commit && (n < 10 || n > 90)) return;
+    n = clamp(n, 10, 90);
+    var changed = n !== S.sessionMin;
+    S.sessionMin = n;
+    S.plan = planInfo(n);
+    syncTimeUI(src);
+    if (!S.record.touched) S.record.actualMin = n;
+    if (changed) S.record.saved = false;
+    if (S.step === 5 && S.goal) {
+      renderQuests();
+      renderTitles();
+    }
+    updateRecordUI();
+    refreshCTA();
+  }
+
+  function syncTimeUI(src) {
+    var m = S.sessionMin;
+    var p = planInfo(m);
+    var label = window.Quests ? window.Quests.planLabel(m) : (m + "분");
+
+    if (src !== "range" && $("timeRange")) $("timeRange").value = String(m);
+    if (src !== "num" && $("timeNum")) $("timeNum").value = String(m);
+    if (src !== "range5" && $("timeRange5")) $("timeRange5").value = String(m);
+    if (src !== "num5" && $("timeNum5")) $("timeNum5").value = String(m);
+
+    if ($("timeBand")) $("timeBand").textContent = label;
+    if ($("timePlanHint")) $("timePlanHint").textContent = p ? "단계 합계 " + p.total + "분" : "";
+    if ($("timeBand5")) $("timeBand5").textContent = label;
+    if ($("timeTotal5")) $("timeTotal5").textContent = p ? "단계 합계 " + p.total + "분" : "";
+    if ($("planBreak5")) $("planBreak5").textContent = planBreakText(p);
+
+    qsa("#timeSeg .seg").forEach(function (x) {
+      var on = Number(x.dataset.val) === m;
+      x.classList.toggle("active", on); x.setAttribute("aria-checked", on ? "true" : "false");
+    });
+    qsa("#timeQuick5 .chip").forEach(function (x) {
+      x.classList.toggle("active", Number(x.dataset.min) === m);
+    });
+  }
+
+  function setActual(v, src) {
+    var n = Math.round(Number(v));
+    if (isNaN(n)) return;
+    n = clamp(n, 0, 180);
+    S.record.actualMin = n;
+    S.record.touched = true;
+    S.record.saved = false;
+    var mainEl = $("actualMin"), cusEl = $("actualMinCustom");
+    if (mainEl && mainEl !== src) mainEl.value = n;
+    if (cusEl && cusEl !== src) cusEl.value = n;
+    updateRecordUI();
+  }
+
+  function saveRecord() {
+    S.record.actualMin = actualMinutes();
+    S.record.saved = true;
+    updateRecordUI();
+    var t = S.sessionMin, a = S.record.actualMin, d = a - t;
+    toast("오늘 기록 저장 — 실제 " + a + "분" + (d === 0 ? " (계획대로)" : d > 0 ? " (계획 +" + d + "분)" : " (계획보다 " + (-d) + "분 짧게)"));
+  }
+
+  function updateRecordUI() {
+    var t = S.sessionMin, a = actualMinutes(), d = a - t;
+    var mainEl = $("actualMin"), cusEl = $("actualMinCustom");
+    if (mainEl && document.activeElement !== mainEl) mainEl.value = a;
+    if (cusEl && document.activeElement !== cusEl) cusEl.value = a;
+    if ($("targetMinView")) $("targetMinView").textContent = t + "분";
+
+    var words = d === 0
+      ? "계획 " + t + "분 그대로 했습니다."
+      : d > 0
+        ? "계획 " + t + "분보다 " + d + "분 더 했습니다."
+        : "계획 " + t + "분보다 " + (-d) + "분 짧게 했습니다. 짧아도 기록하면 다음 조정에 쓰입니다.";
+    var box = $("recordCompare");
+    if (box) {
+      box.className = "notice " + (d < 0 ? "warn" : "ok");
+      box.innerHTML = "<span aria-hidden=\"true\">" + (d < 0 ? "💡" : "✅") + "</span><span>" + words +
+        (S.record.saved ? " · <b>저장됨</b>" : " · 아직 저장 전") + "</span>";
+    }
+    var b = $("recordBadge");
+    if (b) {
+      b.textContent = S.record.saved ? "저장됨 · " + a + "분" : "미기록";
+      b.className = "badge " + (S.record.saved ? "ok" : "gray");
+    }
+    var btn = $("btnSaveRecord");
+    if (btn) btn.textContent = S.record.saved ? "저장됨 ✓ 다시 저장" : "오늘 기록 저장";
   }
 
   /* ================= STEP 1 ================= */
@@ -129,11 +240,26 @@
 
     $("sportChips").addEventListener("click", function (e) {
       var b = e.target.closest("[data-val]"); if (!b) return;
-      S.sport = b.dataset.val;
-      qsa(".chip", this).forEach(function (x) {
-        var on = x === b; x.classList.toggle("active", on); x.setAttribute("aria-checked", on ? "true" : "false");
-      });
-      if (S.rec) { S.rec = null; S.goal = null; }
+      var v = b.dataset.val;
+      if (v === "none") {
+        S.sports = []; S.sportMain = "none";
+      } else {
+        var i = S.sports.indexOf(v);
+        if (i >= 0) S.sports.splice(i, 1); else S.sports.push(v);
+        if (!S.sports.length) S.sportMain = "none";
+        else if (S.sports.indexOf(S.sportMain) < 0) S.sportMain = S.sports[0];
+      }
+      S.sport = S.sportMain === "none" ? "none" : S.sportMain;
+      renderSportChips();
+      S.rec = null; S.goal = null;
+    });
+
+    $("sportPriChips").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-pri]"); if (!b) return;
+      S.sportMain = b.dataset.pri;
+      S.sport = S.sportMain;
+      renderSportChips();
+      S.rec = null; S.goal = null;
     });
 
     $("levelSeg").addEventListener("click", function (e) {
@@ -170,10 +296,14 @@
 
     $("timeSeg").addEventListener("click", function (e) {
       var b = e.target.closest("[data-val]"); if (!b) return;
-      S.sessionMin = Number(b.dataset.val);
-      qsa(".seg", this).forEach(function (x) {
-        var on = x === b; x.classList.toggle("active", on); x.setAttribute("aria-checked", on ? "true" : "false");
-      });
+      applySessionMin(Number(b.dataset.val), "seg");
+    });
+
+    [["timeRange", "range"], ["timeNum", "num"]].forEach(function (pair) {
+      var id = pair[0], src = pair[1];
+      $(id).addEventListener("input", function () { applySessionMin(this.value, src, false); });
+      $(id).addEventListener("change", function () { applySessionMin(this.value, src, true); });
+      $(id).addEventListener("blur", function () { applySessionMin(this.value, src, true); });
     });
 
     $("consentMain").addEventListener("change", function () {
@@ -201,6 +331,35 @@
 
     $("faceClear").addEventListener("click", clearFace);
     updateBmi();
+    syncTimeUI();
+    renderSportChips();
+    S.plan = planInfo(S.sessionMin);
+  }
+
+  function renderSportChips() {
+    qsa("#sportChips .chip").forEach(function (x) {
+      var on = x.dataset.val === "none" ? S.sports.length === 0 : S.sports.indexOf(x.dataset.val) >= 0;
+      x.classList.toggle("active", on);
+      x.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    var field = $("sportPriField");
+    if (!field) return;
+    field.hidden = S.sports.length < 2;
+    if (S.sports.length < 2) {
+      $("sportPriChips").innerHTML = "";
+    } else {
+      $("sportPriChips").innerHTML = S.sports.map(function (k) {
+        var on = k === S.sportMain;
+        var nm = window.MultiSport ? window.MultiSport.label(k) : k;
+        return '<button type="button" class="chip' + (on ? " active" : "") + '" data-pri="' + k + '" role="radio" aria-checked="' + (on ? "true" : "false") + '">' + nm + '</button>';
+      }).join("");
+    }
+    var hint = $("sportHint");
+    if (hint) {
+      hint.textContent = S.sports.length >= 2
+        ? S.sports.length + "종목 병행 · 1순위 " + (window.MultiSport ? window.MultiSport.label(S.sportMain) : S.sportMain) + " 기준으로 주간 배분을 계산합니다. 1순위를 바꾸면 추천도 다시 계산됩니다."
+        : "2개 이상 고르면 병행 장단점과 주간 최적 배분을 STEP 4·5에서 보여 드립니다.";
+    }
   }
 
   function clearFace() {
@@ -406,6 +565,54 @@
     if (as) as.addEventListener("click", function () { goStep(2); });
   }
 
+  /* ================= 다중 종목 병행 분석 ================= */
+  function multiModel() {
+    if (!window.MultiSport || S.sports.length < 2) return null;
+    return window.MultiSport.build({
+      sports: S.sports, main: S.sportMain, sessions: S.sessions,
+      level: S.level, sessionMin: S.sessionMin, envs: S.envs
+    });
+  }
+
+  function renderMulti() {
+    var m = multiModel();
+    var full = $("multiCard"), comp = $("multiCard5");
+    var names = S.sports.map(function (k) { return window.MultiSport ? window.MultiSport.label(k) : k; }).join(" + ");
+
+    if (full) {
+      if (!m) {
+        full.innerHTML = S.sports.length === 1
+          ? '<div class="card tight"><p class="tiny" style="margin:0">주종목 <b>' + esc(names) + '</b> 단일 종목입니다. 2개 이상 고르면 병행 장단점·주간 배분 카드가 여기에 생깁니다.</p></div>'
+          : "";
+      } else {
+        full.innerHTML = '<div class="card multi-card">' +
+          '<div class="row between" style="margin-bottom:2px">' +
+          '<h3 class="card-title" style="margin:0">다중 종목 병행 분석</h3>' +
+          '<span class="badge">' + esc(names) + '</span></div>' +
+          '<p class="hint" style="margin:6px 0 12px">1순위 <b>' + esc(window.MultiSport.label(m.mainKey)) + '</b> 중심으로 주 ' + S.sessions + '회를 나눴습니다. ' + esc(m.splitLine) + '</p>' +
+          (m.brake ? '<p class="notice warn" style="margin:0 0 12px"><span aria-hidden="true">🛑</span><span>' + esc(m.brake) + '</span></p>' : "") +
+          m.blocks.map(function (b) {
+            return '<div class="multi-block"><div class="mb-title"><span aria-hidden="true">' + b.icon + '</span>' + esc(b.title) + '</div>' +
+              '<ul class="multi-list">' + b.items.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + '</ul></div>';
+          }).join("") +
+          '</div>';
+      }
+    }
+
+    if (comp) {
+      if (!m) { comp.innerHTML = ""; return; }
+      comp.innerHTML = '<div class="card">' +
+        '<div class="row between"><h3 class="card-title" style="margin:0">종목 배분 · ' + esc(names) + '</h3>' +
+        '<span class="badge">1순위 ' + esc(window.MultiSport.label(m.mainKey)) + ' ' + (m.split[0] ? m.split[0].pct : 100) + '%</span></div>' +
+        '<p class="hint" style="margin:8px 0 0">' + m.split.map(function (s, i) {
+          return (i === 0 ? "1순위 " : i === 1 ? "보조 " : "") + esc(s.label) + " 주 " + s.sessions + "회";
+        }).join(" · ") + ' — 오늘 본운동도 1순위 종목이 맨 앞에 들어갑니다.</p>' +
+        (m.brake ? '<p class="notice warn" style="margin-top:10px"><span aria-hidden="true">🛑</span><span>' + esc(m.brake) + '</span></p>' : "") +
+        '<p class="tiny" style="margin-top:10px">병행 장점·단점·안전 증량 순서는 STEP 4의 <b>다중 종목 병행 분석</b> 카드에 있습니다.</p>' +
+        '</div>';
+    }
+  }
+
   /* ================= STEP 4 ================= */
   function renderStep4() {
     if (!S.scan) { S.scan = window.Analysis.demo(profile()); }
@@ -437,6 +644,7 @@
     }).join("");
 
     renderCatalog();
+    renderMulti();
 
     if (!S.bound4) {
       S.bound4 = true;
@@ -583,12 +791,14 @@
     if (!S.goal) { toast("먼저 목표를 선택해 주세요."); goStep(4); return; }
 
     $("goalName").textContent = S.goal.name;
-    $("selSessionMin").value = String(S.sessionMin);
+    syncTimeUI();
+    renderMulti();
     renderTimeline(true);
     renderQuests();
     renderCustom();
     renderTitles();
     renderRank();
+    updateRecordUI();
 
     if (!S.bound5) {
       S.bound5 = true;
@@ -601,14 +811,32 @@
           renderTimeline();
         });
       });
-      $("selSessionMin").addEventListener("change", function () {
-        S.sessionMin = Number(this.value);
-        qsa("#timeSeg .seg").forEach(function (x) {
-          var on = Number(x.dataset.val) === S.sessionMin;
-          x.classList.toggle("active", on); x.setAttribute("aria-checked", on ? "true" : "false");
-        });
-        renderQuests();
+      $("timeQuick5").addEventListener("click", function (e) {
+        var b = e.target.closest("[data-min]"); if (!b) return;
+        applySessionMin(Number(b.dataset.min), "quick");
       });
+      [["timeRange5", "range5"], ["timeNum5", "num5"]].forEach(function (pair) {
+        var id = pair[0], src = pair[1];
+        $(id).addEventListener("input", function () { applySessionMin(this.value, src, false); });
+        $(id).addEventListener("change", function () { applySessionMin(this.value, src, true); });
+        $(id).addEventListener("blur", function () { applySessionMin(this.value, src, true); });
+      });
+      ["actualMin", "actualMinCustom"].forEach(function (id) {
+        $(id).addEventListener("input", function () {
+          var v = parseFloat(this.value);
+          if (isNaN(v)) return;
+          setActual(v, this);
+        });
+        $(id).addEventListener("change", function () {
+          var v = parseFloat(this.value);
+          setActual(isNaN(v) ? S.sessionMin : v, this);
+        });
+      });
+      $("btnActualTarget").addEventListener("click", function () {
+        setActual(S.sessionMin, $("actualMin"));
+        toast("목표 " + S.sessionMin + "분으로 채웠습니다. 다르면 숫자를 고쳐 주세요.");
+      });
+      $("btnSaveRecord").addEventListener("click", saveRecord);
     }
     $("selFreq").value = String(S.effort.freq);
     $("selDiet").value = String(S.effort.diet);
@@ -659,8 +887,10 @@
 
   function renderQuests() {
     var q = window.Quests.build(S, S.goal);
+    S.plan = q.plan;
     var mainGroup = q.daily.filter(function (g) { return g.key === "main"; })[0];
     S.customMain = mainGroup ? mainGroup.items.slice() : [];
+    if ($("questPlanBadge")) $("questPlanBadge").textContent = q.plan.target + "분 · " + q.daily.length + "단계";
     $("questStages").innerHTML = q.stages.map(function (st) {
       var badge = st.state === "active" ? '<span class="badge ok">진행 중</span>' : '<span class="badge gray">잠김</span>';
       return '<div class="quest-stage ' + (st.state === "active" ? "active" : "locked") + '">' +
@@ -699,6 +929,15 @@
       });
     });
     updateCount();
+
+    if ($("planSum")) {
+      $("planSum").innerHTML = "단계 시간 합계 <b>" + q.plan.total + "분</b> · 입력하신 <b>" + q.plan.target + "분</b>에 맞춰 다시 계산했습니다." +
+        (q.plan.short
+          ? " 초단축 모드 — 체온·가동성 2분 + 핵심 " + q.mainCount + "종목 + 쿨다운 1분."
+          : " 본운동 " + q.mainCount + "종목 · 단계 " + q.daily.length + "개.");
+    }
+    syncTimeUI();
+    updateRecordUI();
   }
 
   /* ---------- 내 루틴 직접 수정 + 코치 검토 ---------- */
@@ -760,14 +999,16 @@
       S.custom.done = true;
       S.custom.note = $("customNote").value || "";
       this.textContent = "저장됨 ✓";
+      saveRecord();
       $("reviewBox").insertAdjacentHTML("afterbegin",
-        '<div class="notice ok" style="margin-bottom:8px"><span>✅</span><span>내 루틴과 수행 기록을 담았습니다. 후기 리포트에 함께 들어갑니다.</span></div>');
+        '<div class="notice ok" style="margin-bottom:8px"><span>✅</span><span>내 루틴과 수행 기록(실제 ' + actualMinutes() + '분)을 담았습니다. 후기 리포트에 함께 들어갑니다.</span></div>');
       toast("기록 저장 — 후기 리포트에 함께 담깁니다.");
     });
   }
 
   function renderCustom() {
     if (!S.boundCustom) bindCustom();
+    updateRecordUI();
     if (!S.custom.open) return;
     ensureCustomRows();
     $("customRows").innerHTML = S.custom.rows.map(function (r, i) {
@@ -819,7 +1060,10 @@
     if (S.envs.length === 1 && S.envs[0] === "home" && has(/바벨|머신|레그프레스|케이블|랫풀/)) {
       out.push({ lv: "warn", text: "집(맨몸) 환경에 없는 기구가 있습니다. 맨몸 스쿼트·수건 로우로 바꾸면 그대로 할 수 있습니다." });
     }
-    if (Number(S.sessionMin) <= 20 && total > 12) out.push({ lv: "info", text: "20분 세션에는 " + total + "세트가 빡빡합니다. 8~12세트로 줄이거나 시간을 40분으로 늘리세요." });
+    var plan = S.plan || planInfo(S.sessionMin);
+    if (plan && total > Math.max(6, Math.round(plan.main / 1.2))) {
+      out.push({ lv: "info", text: plan.target + "분 계획의 본운동 시간은 " + plan.main + "분입니다. 지금 " + total + "세트는 빡빡하니 " + Math.max(4, Math.floor(plan.main / 2)) + "~" + Math.max(6, Math.round(plan.main / 1.5)) + "세트로 줄이거나 시간을 늘리세요." });
+    }
 
     if (!out.length) out.push({ lv: "ok", text: "큰 보완점은 없습니다. 웜업 → 본운동 → 쿨다운 순서와 통증 0만 지키세요." });
     out.push({ lv: "info", text: "이 루틴은 평가가 아니라 계획입니다. 통증이 있으면 그 부위는 멈추고 대체 동작으로 바꾸세요." });
@@ -907,8 +1151,16 @@
       fbName: ($("fbName").value || "").trim(),
       fbContact: ($("fbContact").value || "").trim(),
       gender: S.gender, height: S.height, weight: S.weight, sport: S.sport,
+      sports: S.sports.slice(), sportMain: S.sportMain,
       sessions: S.sessions, level: S.level, envs: S.envs, selfState: S.selfState,
       sessionMin: S.sessionMin, custom: S.custom,
+      record: {
+        targetMin: S.sessionMin,
+        actualMin: actualMinutes(),
+        diff: actualMinutes() - S.sessionMin,
+        saved: S.record.saved
+      },
+      plan: S.plan || planInfo(S.sessionMin),
       scan: S.scan, rec: S.rec, goal: S.goal
     };
   }

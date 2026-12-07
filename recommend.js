@@ -13,8 +13,8 @@
   function sat(x, k) { return 1 - Math.exp(-x / (k || 1)); }
 
   var SPORT_NAME = { none: "없음", swim: "수영", run: "러닝", golf: "골프·라켓", weight: "웨이트" };
-  var LEVEL_NAME = { starter: "완전 처음(입문)", novice: "가끔 운동함(초보)", inter: "주 2회+ 꾸준히 함(중급)" };
-  var LEVEL_SHORT = { starter: "입문", novice: "초보", inter: "중급" };
+  var LEVEL_NAME = { starter: "완전 처음(입문)", novice: "가끔 운동함(초보)", inter: "주 2회+ 꾸준히 함(중급)", adv: "숙련자 · 고강도 분할(상급)" };
+  var LEVEL_SHORT = { starter: "입문", novice: "초보", inter: "중급", adv: "상급" };
 
   var SITE = {
     shoulder: "어깨 외측",
@@ -97,8 +97,8 @@
       if (id === "B" || id === "E") f += 0.10;
       if (id === "A" || id === "C") f -= 0.08;
       if (id === "F") f -= 0.04;
-    } else if (x.level === "inter") {
-      if (id === "A" || id === "C" || id === "D") f += 0.06;
+    } else if (x.level === "inter" || x.level === "adv") {
+      if (id === "A" || id === "C" || id === "D") f += x.level === "adv" ? 0.09 : 0.06;
     }
     return clamp(f, 0.05, 1);
   }

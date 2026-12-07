@@ -1,5 +1,5 @@
 /* ============================================================
-   퀘스트 엔진 — 운동 환경(집·헬스장·수영장·야외) × 수준(입문·초보·중급)
+   퀘스트 엔진 — 운동 환경(집·헬스장·수영장·야외) × 수준(입문·초보·중급·상급)
    · 기구가 없어도 오늘 할 수 있는 동작만 나옵니다.
    · Stage 1~3 잠금은 숫자로 사유를 보여줍니다.
    ============================================================ */
@@ -7,8 +7,11 @@
   "use strict";
 
   var ENV_LABEL = { home: "집(맨몸/홈트)", gym: "헬스장", pool: "수영장", outdoor: "야외(러닝·걷기)" };
-  var LEVEL_LABEL = { starter: "완전 처음(입문)", novice: "가끔 운동함(초보)", inter: "주 2회+ 꾸준히 함(중급)" };
-  var LEVEL_IDX = { starter: 0, novice: 1, inter: 2 };
+  var LEVEL_LABEL = {
+    starter: "완전 처음(입문)", novice: "가끔 운동함(초보)",
+    inter: "주 2회+ 꾸준히 함(중급)", adv: "숙련자 · 고강도 분할(상급)"
+  };
+  var LEVEL_IDX = { starter: 0, novice: 1, inter: 2, adv: 3 };
 
   // 1회 세션 5단계 — 부상 방지용 워밍업·가동성·쿨다운을 본운동과 함께 보여줍니다.
   var WARMUP = {
@@ -26,6 +29,14 @@
   };
 
   function warmupSet(env, level) {
+    if (env === "gym" && level === "adv") {
+      return [
+        { n: "빈 봉(또는 40%)", d: "10회 · 자세 확인" },
+        { n: "본 중량의 55%", d: "5회" },
+        { n: "본 중량의 72%", d: "3회" },
+        { n: "본 중량의 85%", d: "1회 · 첫 작업 세트 준비" }
+      ];
+    }
     if (env === "gym" && level !== "starter") {
       return [
         { n: "빈 봉(또는 30~40%)", d: "10회 · 자세 확인" },
@@ -262,23 +273,135 @@
     }
   };
 
+  // 상급은 같은 종목에서 세트를 한 단계 더 얹습니다(최대 5세트).
+  function advRep(rep) {
+    var r = String(rep || "");
+    var m;
+    if ((m = /^(\d+)\s*[×x]\s*(.+)$/.exec(r))) return Math.min(5, Number(m[1]) + 1) + "×" + m[2];
+    if ((m = /^(\d+)\s*분$/.exec(r))) return (Number(m[1]) + 5) + "분";
+    if ((m = /^(\d+)\s*회$/.exec(r))) return (Number(m[1]) + 2) + "회";
+    return r;
+  }
+
   function pick(env, site, lvl) {
     var e = LIB[env] && LIB[env][site];
     if (!e) return null;
-    var ex = lvl === 2 ? e[e.length - 1] : e[0];
-    return { name: ex.n, cue: ex.c, rep: ex.r[lvl] };
+    var ex = lvl >= 2 ? e[e.length - 1] : e[0];
+    var rep = ex.r[Math.min(lvl, 2)];
+    if (lvl === 3) rep = advRep(rep);
+    return { name: ex.n, cue: ex.c, rep: rep };
   }
 
-  function dailyItems(envs, level, candidate, sport) {
+  /* ---------- 시간 배분 ----------
+     입력한 분(minute)을 5단계에 나눠, 단계 시간 합계가 입력 시간과 정확히 같도록 만듭니다.
+     10~15분은 초단축(체온+동적 2분 · 핵심 1~2종목 · 쿨다운 1분)으로 접습니다. */
+  function clampInt(v, a, b) { return Math.max(a, Math.min(b, Math.round(v))); }
+
+  function allocPlan(minutes) {
+    var m = clampInt(minutes, 10, 90);
+    var warm, mob, warmSet, cool;
+    if (m <= 15) { warm = 1; mob = 1; warmSet = 0; cool = 1; }
+    else if (m <= 20) { warm = 2; mob = 2; warmSet = 1; cool = 1; }
+    else {
+      cool = m <= 40 ? 2 : m <= 60 ? 3 : 4;
+      warm = clampInt(m * 0.10, 2, 6);
+      mob = clampInt(m * 0.08, 2, 6);
+      warmSet = clampInt(m * 0.05, 1, 4);
+    }
+    var main = m - warm - mob - warmSet - cool;
+    return {
+      target: m,
+      warm: warm, mob: mob, warmSet: warmSet, main: main, cool: cool,
+      total: warm + mob + warmSet + main + cool,
+      short: m <= 15
+    };
+  }
+
+  function planLabel(m) {
+    var n = clampInt(m, 10, 90);
+    if (n <= 15) return "초단축";
+    if (n <= 24) return "압축";
+    if (n <= 35) return "표준";
+    if (n <= 59) return "집중";
+    return "장시간";
+  }
+
+  function splitMinutes(total, n) {
+    var base = Math.floor(total / n), rem = total - base * n, out = [];
+    for (var i = 0; i < n; i++) out.push(base + (i < rem ? 1 : 0));
+    return out;
+  }
+
+  function mainItemCount(mainMin) {
+    if (mainMin <= 8) return 1;
+    if (mainMin <= 14) return 2;
+    if (mainMin <= 20) return 3;
+    if (mainMin <= 30) return 4;
+    if (mainMin <= 42) return 5;
+    return 6;
+  }
+
+  // 한 세트에 휴식까지 포함해 대략 1.3~2.2분으로 보고 세트 수를 정합니다.
+  function setsForMinutes(itemMin, level) {
+    var lvl = LEVEL_IDX[level] == null ? 1 : LEVEL_IDX[level];
+    var per = lvl === 0 ? 2.2 : lvl === 1 ? 1.7 : lvl === 3 ? 1.35 : 1.5;
+    return clampInt(itemMin / per, lvl === 0 ? 1 : 2, lvl === 3 ? 6 : lvl === 2 ? 5 : 4);
+  }
+
+  function scaleRep(rep, itemMin, level) {
+    var r = String(rep == null ? "" : rep);
+    var m;
+    if ((m = /^(\d+)\s*[×x]\s*(.+)$/.exec(r))) return setsForMinutes(itemMin, level) + "×" + m[2];
+    if ((m = /^(\d+)\s*분$/.exec(r))) return Math.max(2, Math.round(itemMin)) + "분";
+    if ((m = /^(\d+)\s*회$/.exec(r))) return clampInt(itemMin / 2.5, 1, 6) + "회";
+    return r;
+  }
+
+  // "3분 · 팔을 크게" 처럼 맨 앞이 시간인 문구만 그 단계에 배분된 분으로 바꿉니다.
+  function retime(detail, minutes) {
+    return String(detail || "").replace(/^(\d+)\s*분(?=\s*(?:·|$))/, minutes + "분");
+  }
+
+  function sportLead(envs, sport, secondary) {
+    if (!sport || sport === "none") return null;
+    var has = function (e) { return envs.indexOf(e) >= 0; };
+    if (sport === "swim" && has("pool")) {
+      return secondary
+        ? { site: "보조종목", name: "자유형 200m 편안하게", rep: "200m", cue: "보조 · 호흡 위주", env: "pool" }
+        : { site: "종목", name: "자유형 25m", rep: "4회", cue: "1순위 · 호흡 3번에 한 번", env: "pool" };
+    }
+    if (sport === "run" && has("outdoor")) {
+      return secondary
+        ? { site: "보조종목", name: "가벼운 조깅", rep: "8분", cue: "보조 · 대화 가능 속도", env: "outdoor" }
+        : { site: "종목", name: "존2 러닝", rep: "12분", cue: "1순위 · 대화 가능 속도", env: "outdoor" };
+    }
+    if (sport === "golf" && has("outdoor")) {
+      return secondary
+        ? { site: "보조종목", name: "회전 가동성", rep: "6분", cue: "보조 · 흉추·고관절", env: "outdoor" }
+        : { site: "종목", name: "스윙 드릴 + 회전 가동성", rep: "8분", cue: "1순위 · 코어 고정 후 회전", env: "outdoor" };
+    }
+    if (sport === "weight" && has("gym")) {
+      return secondary
+        ? { site: "보조종목", name: "보조 근력 2동작", rep: "2×12", cue: "보조 · 가벼운 중량", env: "gym" }
+        : { site: "종목", name: "메인 리프트(스쿼트 · 데드)", rep: "3×5", cue: "1순위 · RIR 2, 자세 우선", env: "gym" };
+    }
+    return null;
+  }
+
+  function dailyItems(envs, level, candidate, sport, max) {
     var lvl = LEVEL_IDX[level] == null ? 1 : LEVEL_IDX[level];
     var items = [];
     var seen = {};
     var sites = candidate.priority.slice();
+    var sports = Array.isArray(sport) ? sport : (sport && sport !== "none" ? [sport] : []);
+    var mainSport = sports[0] || "none";
 
-    // 주종목이 있으면 그 종목 세션을 한 칸 먼저
-    if (sport === "swim" && envs.indexOf("pool") >= 0) {
-      items.push({ site: "종목", name: "자유형 25m × 4", detail: "호흡 3번에 한 번 · 천천히", env: "pool" });
-      seen["swim"] = 1;
+    // 1순위 종목이 지금 환경에서 할 수 있으면 본운동 맨 앞에 종목 세션을 둡니다(종목 비중 우선).
+    var lead = sportLead(envs, mainSport);
+    if (lead) {
+      items.push(lead);
+      seen[lead.site] = 1;
+      seen["sport"] = 1;
     }
 
     envs.forEach(function (env) {
@@ -287,7 +410,7 @@
         var it = pick(env, site, lvl);
         if (!it) return;
         seen[site] = 1;
-        items.push({ site: site, name: it.name, detail: it.rep + " · " + it.cue, env: env });
+        items.push({ site: site, name: it.name, rep: it.rep, cue: it.cue, detail: it.rep + " · " + it.cue, env: env });
       });
     });
 
@@ -298,64 +421,95 @@
         var it = pick(envs[i], site, lvl);
         if (it) {
           seen[site] = 1;
-          items.push({ site: site, name: it.name, detail: it.rep + " · " + it.cue, env: envs[i] });
+          items.push({ site: site, name: it.name, rep: it.rep, cue: it.cue, detail: it.rep + " · " + it.cue, env: envs[i] });
           return;
         }
       }
     });
 
-    return items.slice(0, 5);
+    // 보조 종목은 저강도 크로스트레이닝 1칸으로만 살짝 넣습니다(볼륨 분산 방지).
+    if (sports.length > 1) {
+      var sec = sportLead(envs, sports[1], true);
+      if (sec && !seen[sec.site]) {
+        seen[sec.site] = 1;
+        items.push(sec);
+      }
+    }
+
+    return items.slice(0, max || 5);
   }
 
   function buildSession(envs, level, candidate, sport, minutes) {
-    var mins = Number(minutes) || 40;
-    var main = dailyItems(envs, level, candidate, sport);
-    var first = envs[0];
+    var plan = allocPlan(minutes);
+    var first = envs[0] || "home";
     var groups = [];
+    var n = 0;
 
-    var plan = mins <= 20
-      ? { warm: 1, mob: 2, main: 2, cool: 1, warmT: "3분", mobT: "2~3분", mainT: "12~15분", coolT: "2분" }
-      : mins >= 60
-        ? { warm: 2, mob: 3, main: 5, cool: 2, warmT: "5분", mobT: "5분", mainT: "35~50분", coolT: "3분" }
-        : { warm: 2, mob: 3, main: level === "starter" ? 3 : 4, cool: 2, warmT: "3~5분", mobT: "3~5분", mainT: level === "starter" ? "15~25분" : "20~35분", coolT: "3분" };
-
-    main = main.slice(0, plan.main);
-
+    // 1) 체온 올리기
+    var warmSrc = WARMUP[first] || WARMUP.home;
+    var wN = plan.short ? 1 : (plan.warm <= 3 ? 1 : Math.min(2, warmSrc.length));
+    var wSplit = splitMinutes(plan.warm, wN);
     groups.push({
-      key: "warmup", n: 1, title: "체온 올리기", time: plan.warmT,
-      items: (WARMUP[first] || WARMUP.home).slice(0, plan.warm).map(function (x) { return { name: x.n, detail: x.d }; })
+      key: "warmup", n: ++n, title: "체온 올리기", time: plan.warm + "분",
+      items: warmSrc.slice(0, wN).map(function (x, i) {
+        return { name: x.n, detail: retime(x.d, wSplit[i]) };
+      })
     });
 
+    // 2) 동적 가동성
+    var mobSrc = MOBILITY[first] || MOBILITY.home;
+    var mN = plan.mob <= 2 ? 1 : (plan.mob <= 4 ? 2 : Math.min(3, mobSrc.length));
     groups.push({
-      key: "mobility", n: 2, title: "동적 가동성 스트레칭", time: plan.mobT,
+      key: "mobility", n: ++n, title: "동적 가동성 스트레칭", time: plan.mob + "분",
       tip: "본운동 전 30초 이상 정적 스트레칭은 힘 출력이 떨어질 수 있어, 동작을 크게 반복하는 동적으로 풀어요.",
-      items: (MOBILITY[first] || MOBILITY.home).slice(0, plan.mob).map(function (x) { return { name: x.n, detail: x.d }; })
+      items: mobSrc.slice(0, mN).map(function (x) { return { name: x.n, detail: x.d }; })
     });
 
+    // 3) 웜업 세트 — 초단축(15분 이하)에서는 생략하고 본운동 첫 세트를 가볍게 시작합니다.
+    if (plan.warmSet > 0) {
+      groups.push({
+        key: "warmupSet", n: ++n, title: "웜업 세트(점진적 상승)", time: plan.warmSet + "분",
+        tip: first === "gym"
+          ? "본 중량으로 바로 시작하지 않습니다. 빈 봉(또는 30~40%) 10회 → 60% 5회 → 75% 3회 순서로 올립니다."
+          : "집·야외·수영장은 낮은 강도 동작 1세트로 관절과 근육을 먼저 깨웁니다.",
+        items: warmupSet(first, level).map(function (x) { return { name: x.n, detail: x.d }; })
+      });
+    }
+
+    // 4) 본운동 — 남은 시간을 종목 수로 나눠 항목별 세트를 맞춥니다.
+    var count = mainItemCount(plan.main);
+    var picked = dailyItems(envs, level, candidate, sport, count).slice(0, count);
+    if (!picked.length) {
+      picked = [{ name: "맨몸 스쿼트", rep: "2×10", cue: "무릎이 발끝 방향", detail: "2×10 · 무릎이 발끝 방향", env: first }];
+    }
+    var budget = splitMinutes(plan.main, picked.length);
+    var mainItems = picked.map(function (it, i) {
+      var rep = scaleRep(it.rep || String(it.detail || "").split(" · ")[0], budget[i], level);
+      var cue = it.cue || String(it.detail || "").split(" · ").slice(1).join(" · ");
+      return { name: it.name, detail: rep + (cue ? " · " + cue : ""), reps: rep, site: it.site, env: it.env };
+    });
     groups.push({
-      key: "warmupSet", n: 3, title: "웜업 세트(점진적 상승)", time: mins <= 20 ? "1~2분" : "2~3분",
-      tip: first === "gym"
-        ? "본 중량으로 바로 시작하지 않습니다. 빈 봉(또는 30~40%) 10회 → 60% 5회 → 75% 3회 순서로 올립니다."
-        : "집·야외·수영장은 낮은 강도 동작 1세트로 관절과 근육을 먼저 깨웁니다.",
-      items: warmupSet(first, level).map(function (x) { return { name: x.n, detail: x.d }; })
+      key: "main", n: ++n, title: "본운동", time: plan.main + "분",
+      tip: plan.short
+        ? "10~15분은 핵심 동작만 남긴 컴팩트 세트입니다. 세트를 늘리기보다 자세와 호흡을 먼저 지키세요."
+        : plan.target >= 60
+          ? "시간이 길어 종목 수를 늘렸습니다. 종목 사이 휴식은 60~90초로 두고, 마지막 5분은 가벼운 유산소로 정리해도 됩니다."
+          : "",
+      items: mainItems
     });
 
+    // 5) 쿨다운
+    var coolItems = [
+      { name: "호흡 정리", detail: (plan.cool >= 2 ? "1분" : plan.cool + "분") + " · 4초 들이쉬고 6초 내쉬기" },
+      { name: "정적 스트레칭", detail: (plan.cool >= 3 ? (plan.cool - 1) + "분" : "1분") + " · 허리·둔근·어깨 30초씩" }
+    ].slice(0, plan.cool >= 2 ? 2 : 1);
     groups.push({
-      key: "main", n: 4, title: "본운동", time: plan.mainT,
-      tip: mins >= 60 ? "60분은 같은 동작에 1세트씩 더 붙이거나, 마지막에 5분 가벼운 유산소를 추가합니다." : "",
-      items: main
-    });
-
-    groups.push({
-      key: "cooldown", n: 5, title: "쿨다운", time: plan.coolT,
+      key: "cooldown", n: ++n, title: "쿨다운", time: plan.cool + "분",
       tip: "호흡을 정리한 뒤 정적 스트레칭은 여기서 합니다(본운동 전이 아니라 후).",
-      items: [
-        { name: "호흡 정리", detail: "1분 · 4초 들이쉬고 6초 내쉬기" },
-        { name: "정적 스트레칭", detail: "허리·둔근·어깨 30초씩" }
-      ].slice(0, Math.max(1, plan.cool))
+      items: coolItems
     });
 
-    return groups;
+    return { groups: groups, plan: plan, mainCount: mainItems.length };
   }
 
   function stage1Main(envs, level) {
@@ -376,14 +530,19 @@
     var envs = state.envs && state.envs.length ? state.envs : ["home"];
     var level = state.level || "novice";
     var lvl = LEVEL_IDX[level] == null ? 1 : LEVEL_IDX[level];
+    var sports = state.sports && state.sports.length ? state.sports.slice() : (state.sport && state.sport !== "none" ? [state.sport] : []);
+    var splitLine = window.MultiSport && sports.length > 1
+      ? window.MultiSport.splitLine(state.sessions, sports, sports[0])
+      : "";
 
     var vol = [
       { s1: "부위 주 4~6세트 · RIR 4~5", s2: "부위 주 8~10세트 · RIR 3~4", s3: "부위 주 10~14세트 · RIR 2~3" },
       { s1: "부위 주 6~8세트 · RIR 4~5", s2: "부위 주 10~12세트 · RIR 3", s3: "부위 주 14~18세트 · RIR 2" },
-      { s1: "부위 주 8~10세트 · RIR 3~4", s2: "부위 주 10~12세트 · RIR 2~3", s3: "부위 주 14~20세트 · RIR 1~2" }
+      { s1: "부위 주 8~10세트 · RIR 3~4", s2: "부위 주 10~12세트 · RIR 2~3", s3: "부위 주 14~20세트 · RIR 1~2" },
+      { s1: "부위 주 10~12세트 · RIR 2~3", s2: "부위 주 12~16세트 · RIR 1~2", s3: "부위 주 16~24세트 · RIR 0~1 · 4~6주 디로드" }
     ][lvl];
 
-    var s1Period = lvl === 0 ? "1~3주" : lvl === 2 ? "1주" : "1~2주";
+    var s1Period = lvl === 0 ? "1~3주" : lvl === 2 || lvl === 3 ? "1주" : "1~2주";
 
     var stages = [
       {
@@ -401,7 +560,7 @@
         n: "Stage 2",
         period: "3~6주",
         title: "기본 볼륨 (80:20)",
-        main: "주 " + Math.min(4, Math.max(2, state.sessions)) + "세션 + 걷기 3회",
+        main: "주 " + Math.min(4, Math.max(2, state.sessions)) + "세션 + 걷기 3회" + (splitLine ? " · " + splitLine : ""),
         volume: vol.s2,
         unlock: "16세션 중 12회(75%) + 통증 없음",
         state: "locked",
@@ -423,17 +582,22 @@
       }
     ];
 
-    var daily = buildSession(envs, level, candidate || { priority: ["core"] }, state.sport, state.sessionMin);
+    var session = buildSession(envs, level, candidate || { priority: ["core"] }, sports, state.sessionMin);
     var envShort = envs.map(function (e) { return ENV_LABEL[e]; }).join(" + ");
 
     return {
       envLabel: envShort,
       levelLabel: LEVEL_LABEL[level],
+      plan: session.plan,
+      planLabel: planLabel(session.plan.target),
+      totalMin: session.plan.total,
+      mainCount: session.mainCount,
+      sports: sports,
       note: lvl === 0
         ? "입문자는 한 번에 한 단계만 올라갑니다. 통증 0이 2주 유지될 때만 다음 단계가 열립니다."
         : "미달은 벌이 아니라 조정입니다. 2주 연속 미완료면 볼륨을 20% 줄여 다시 설계합니다.",
       stages: stages,
-      daily: daily,
+      daily: session.groups,
       titles: [
         { name: "첫 스캔 완료", cond: "5각도 스캔 1회", earned: !!state.scanDone },
         { name: "프로필 완성", cond: "성별·키·체중·주종목 저장", earned: !!state.profileDone },
@@ -445,6 +609,8 @@
 
   window.Quests = {
     build: build,
+    plan: allocPlan,
+    planLabel: planLabel,
     ENV_LABEL: ENV_LABEL,
     LEVEL_LABEL: LEVEL_LABEL
   };

@@ -26,6 +26,15 @@
 
   function pad(n) { return n < 10 ? "0" + n : "" + n; }
 
+  function sportText(s) {
+    var list = s.sports && s.sports.length ? s.sports : (s.sport && s.sport !== "none" ? [s.sport] : []);
+    if (!list.length) return "없음";
+    var nm = function (k) { return window.MultiSport ? window.MultiSport.label(k) : (window.Recommend ? Recommend.SPORT_NAME[k] : k); };
+    if (list.length === 1) return nm(list[0]);
+    var main = s.sportMain || list[0];
+    return "1순위 " + nm(main) + " + " + list.filter(function (k) { return k !== main; }).map(nm).join("·");
+  }
+
   function buildText(s) {
     var scan = s.scan || {};
     var rec = s.rec || {};
@@ -39,10 +48,13 @@
     if (s.fbContact) lines.push("· 연락처: " + s.fbContact);
     lines.push("");
     lines.push("· 프로필: " + (s.gender === "female" ? "여성" : "남성") + " · " + s.height + "cm · " + s.weight + "kg"
-      + " · 주종목 " + (window.Recommend ? Recommend.SPORT_NAME[s.sport] : s.sport)
+      + " · 주종목 " + sportText(s)
       + " · 주 " + s.sessions + "회 · 1회 " + (s.sessionMin || 40) + "분"
       + " · " + (window.Quests ? Quests.LEVEL_LABEL[s.level] : s.level)
       + " · " + (window.Quests ? s.envs.map(function (e) { return Quests.ENV_LABEL[e]; }).join("+") : s.envs.join("+")));
+    if (s.sports && s.sports.length > 1 && window.MultiSport) {
+      lines.push("· 병행 종목: " + window.MultiSport.splitLine(s.sessions, s.sports, s.sportMain));
+    }
     if (scan.mode === "skip") lines.push("· 자기 상태: " + (SELF[s.selfState] || s.selfState));
     lines.push("· 진행 방식: " + (MODE[scan.mode] || scan.mode || "—")
       + (scan.gate ? " (5각도 " + scan.gate.passed + "/5)" : "")
@@ -55,6 +67,19 @@
     }
     if (rec.primary) lines.push("· 추천 1순위: " + rec.primary.code + ". " + rec.primary.name);
     if (s.goal) lines.push("· 내가 고른 목표: " + s.goal.code + ". " + s.goal.name);
+
+    if (s.plan) {
+      var pp = ["체온 " + s.plan.warm, "가동성 " + s.plan.mob];
+      if (s.plan.warmSet > 0) pp.push("웜업 " + s.plan.warmSet);
+      pp.push("본운동 " + s.plan.main, "쿨다운 " + s.plan.cool);
+      lines.push("· 오늘 루틴 시간: " + pp.join(" + ") + " = " + s.plan.total + "분 (입력 " + s.plan.target + "분)");
+    }
+    if (s.record && s.record.actualMin != null) {
+      var dd = s.record.actualMin - s.record.targetMin;
+      lines.push("· 실제 운동 시간: " + s.record.actualMin + "분 (계획 " + s.record.targetMin + "분 · " +
+        (dd === 0 ? "계획대로" : dd > 0 ? "+" + dd + "분 더 함" : Math.abs(dd) + "분 짧게 함") + ")" +
+        (s.record.saved ? " · 저장됨" : ""));
+    }
 
     if (s.custom && s.custom.rows && s.custom.rows.length) {
       var rs = s.custom.rows.filter(function (r) { return (r.name || "").trim(); })
