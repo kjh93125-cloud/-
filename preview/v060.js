@@ -45,6 +45,11 @@
     var s = String(iso || "").slice(0, 10);
     return s ? s.slice(5).replace("-", ".") : "";
   }
+  function clockOf(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    return pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+  }
   function read(key, def) {
     try {
       var raw = localStorage.getItem(key);
@@ -76,7 +81,7 @@
     { key: "shoulder", label: "어깨", hint: "어깨너비" },
     { key: "chest", label: "가슴", hint: "가슴둘레" },
     { key: "waist", label: "허리", hint: "허리둘레" },
-    { key: "hip", label: "골반", hint: "엉덩이둘레" },
+    { key: "hip", label: "골반", hint: "힙둘레" },
     { key: "thigh", label: "허벅지", hint: "허벅지둘레" },
     { key: "calf", label: "종아리", hint: "종아리둘레" }
   ];
@@ -236,6 +241,7 @@
      132 — 스캔 이력 저장 · 비교
      ============================================================ */
   var scans = read(KEY.scans, { v: 1, items: [] });
+  var cmpTouched = false;
   if (!Array.isArray(scans.items)) scans.items = [];
 
   function metricCopy(m) {
@@ -283,7 +289,7 @@
   function scanOptions(sel, skipId) {
     return scans.items.map(function (it, i) {
       if (skipId && it.id === skipId) return "";
-      return '<option value="' + it.id + '">' + it.date.slice(5) + " · " + esc(it.label) +
+      return '<option value="' + it.id + '">' + it.date.slice(5) + " " + clockOf(it.at) + " · " + esc(it.label) +
         (it.gate ? " (" + it.gate.passed + "/5)" : "") + "</option>";
     }).join("");
   }
@@ -298,7 +304,7 @@
     var d = (b - a) / a * 100;
     var cls = Math.abs(d) < 0.05 ? "" : (d > 0 ? (invert ? "down" : "up") : (invert ? "up" : "down"));
     var txt = Math.abs(d) < 0.05 ? "0.0%" : (d > 0 ? "+" : "−") + Math.abs(d).toFixed(1) + "%";
-    return '<tr><td>' + label + '</td><td>' + a.toFixed(2) + '</td><td>' + b.toFixed(2) + '</td><td class="' + cls + '">' + txt + '</td></tr>';
+    return '<tr><td>' + label + '</td><td>' + a.toFixed(3) + '</td><td>' + b.toFixed(3) + '</td><td class="' + cls + '">' + txt + '</td></tr>';
   }
 
   function paintScanCompare() {
@@ -315,8 +321,8 @@
       try { window.Avatar.render(svg, { shoulderFrac: m.shoulderFrac, waistFrac: m.waistFrac, hipFrac: m.hipFrac, legRatio: m.legRatio, cva: m.cva || 45 }, null); } catch (e) { /* 무시 */ }
     });
     var la = $("scanLabelA"), lb = $("scanLabelB");
-    if (la) la.textContent = a.date + " · " + a.label;
-    if (lb) lb.textContent = b.date + " · " + b.label;
+    if (la) la.textContent = a.date + " " + clockOf(a.at) + " · " + a.label;
+    if (lb) lb.textContent = b.date + " " + clockOf(b.at) + " · " + b.label;
     var tb = $("scanDeltaBody");
     if (tb) {
       tb.innerHTML = [
@@ -329,15 +335,15 @@
   }
 
   function renderScanCard() {
-    var box = $("scanList");
+    var box = $("scanHistList");
     if (!box) return;
     if (!scans.items.length) {
       box.innerHTML = '<div class="v060-empty">아직 저장된 스캔이 없습니다. 위에서 촬영하면 자동으로 쌓입니다.</div>';
     } else {
       box.innerHTML = scans.items.slice(0, 12).map(function (it) {
-        return '<div class="scan-item"><div style="min-width:0"><b>' + it.date + '</b> ' +
+        return '<div class="scan-item"><div style="min-width:0"><b>' + it.date + ' <span style="font-weight:600;color:#667085">' + clockOf(it.at) + '</span></b> ' +
           '<span class="badge gray">' + esc(it.label) + '</span>' +
-          '<small>' + (it.gate ? "각도 " + it.gate.passed + "/5 · " : "") + esc(it.reliability || "기록") +
+          '<small>' + (it.gate && it.gate.passed ? "각도 " + it.gate.passed + "/5 · " : "") + esc(it.reliability || "기록") +
           (it.note ? " · " + esc(it.note) : "") + '</small></div>' +
           '<button type="button" class="btn btn-outline btn-sm" data-scan-del="' + it.id + '">삭제</button></div>';
       }).join("");
@@ -350,8 +356,14 @@
       var ids = scans.items.map(function (x) { return x.id; });
       sa.innerHTML = scanOptions(sa);
       sb.innerHTML = scanOptions(sb);
-      sa.value = ids.indexOf(keepA) >= 0 ? keepA : (ids[1] || ids[0] || "");
-      sb.value = ids.indexOf(keepB) >= 0 ? keepB : (ids[0] || "");
+      /* 사용자가 직접 고른 적이 없으면 항상 '직전 ↔ 최신'을 보여 줍니다. */
+      if (!cmpTouched) {
+        sa.value = ids[1] || ids[0] || "";
+        sb.value = ids[0] || "";
+      } else {
+        sa.value = ids.indexOf(keepA) >= 0 ? keepA : (ids[1] || ids[0] || "");
+        sb.value = ids.indexOf(keepB) >= 0 ? keepB : (ids[0] || "");
+      }
       paintScanCompare();
     }
     var empty = $("scanCmpEmpty");
@@ -367,7 +379,7 @@
         '<button type="button" class="btn btn-outline btn-sm" id="btnScanSave">지금 체형 저장</button>' +
       '</div>' +
       '<p class="hint" style="margin:6px 0 0">촬영한 스캔과 보정한 체형을 날짜별로 저장합니다. 두 시점을 골라 비율 변화를 나란히 비교할 수 있습니다.</p>' +
-      '<div class="scan-list" id="scanList"></div>' +
+      '<div class="scan-list" id="scanHistList" aria-label="저장된 스캔 목록"></div>' +
       '<div class="v060-empty" id="scanCmpEmpty">스캔을 한 번 저장하면 비교가 열립니다.</div>' +
       '<div id="scanCmpBody" hidden>' +
         '<div class="scan-sel">' +
@@ -409,7 +421,7 @@
       var it = captureScan(tunePctTotal() ? "수동 보정" : "저장", tunePctTotal() ? "6부위 보정 반영" : "");
       toast(it ? "스캔 이력에 저장했습니다. 이전 스캔과 비교할 수 있어요." : "저장할 체형 값이 없습니다.");
     });
-    var list = $("scanList");
+    var list = $("scanHistList");
     if (list) list.addEventListener("click", function (e) {
       var b = e.target.closest("[data-scan-del]");
       if (!b) return;
@@ -421,7 +433,7 @@
     });
     ["scanSelA", "scanSelB"].forEach(function (id) {
       var s = $(id);
-      if (s) s.addEventListener("change", paintScanCompare);
+      if (s) s.addEventListener("change", function () { cmpTouched = true; paintScanCompare(); });
     });
     var ex = $("btnScanExport");
     if (ex) ex.addEventListener("click", function () {
