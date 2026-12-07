@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>v0.4.0 단위 점검 — 원판·수영/러닝</title>
+<style>
+ body{font:13px/1.6 -apple-system,"Segoe UI",system-ui,sans-serif;margin:0;padding:16px;background:#f6f8fa;color:#101828}
+ h1{font-size:16px;margin:0 0 6px} p.hint{color:#667085;margin:0 0 12px;font-size:12px}
+ #out{background:#0b1418;color:#c9f2e9;border-radius:12px;padding:12px 14px;font:12px/1.7 ui-monospace,Menlo,monospace;white-space:pre-wrap}
+ .pass{color:#6ee7b7}.fail{color:#fca5a5}.info{color:#93c5fd}
+</style></head>
+<body>
+<h1>원판 계산기 · 수영/러닝 기록 단위 점검</h1>
+<p class="hint">메모리 저장소에서 모듈만 직접 시험합니다(실제 기록·운영 데이터와 무관).</p>
+<div id="out">실행 중…</div>
+<script>
+/* 메모리 저장소 */
+(function () {
+  var mem = new Map();
+  window.__MEM__ = mem;
+  var proto = Object.getPrototypeOf(window.localStorage);
+  proto.getItem = function (k) { return mem.has(String(k)) ? mem.get(String(k)) : null; };
+  proto.setItem = function (k, v) { mem.set(String(k), String(v)); };
+  proto.removeItem = function (k) { mem.delete(String(k)); };
+  proto.clear = function () { mem.clear(); };
+  proto.key = function (i) { return Array.from(mem.keys())[i] || null; };
+  try { Object.defineProperty(proto, "length", { configurable: true, get: function () { return mem.size; } }); } catch (e) {}
+})();
+</script>
+<script>
+(function () {
+  "use strict";
+  var lines = "\u200b", fails = 0, pass = 0;
+  var out = document.getElementById("out");
+  function log(s, cls) { lines += (cls ? "" : "") + s + "\n"; out.innerHTML = lines.replace(/\u200b/, ""); }
+  function ok(n, x) { pass++; log("PASS " + n + (x ? " — " + x : "")); }
+  function bad(n, x) { fails++; log("FAIL " + n + (x ? " — " + x : "")); out.lastChild && 0; }
+  function info(s) { log("    " + s); }
+  function paint($cls) { /* 색은 생략(텍스트 결과만 확인) */ }
+
+  function load(src) {
+    return new Promise(function (res, rej) {
+      var s = document.createElement("script");
+      s.src = src; s.onload = res; s.onerror = function () { rej(new Error(src)); };
+      document.head.appendChild(s);
+    });
+  }
+
+  (async function () {
+    try { await load("../plates.js?b=" + Date.now()); await load("../endurance.js?b=" + Date.now()); }
+    catch (e) { log("모듈 로드 실패 " + e.message); return done(); }
+    if (!window.Plates || !window.Endurance) { log("모듈 누락"); return done(); }
+
+    var P = window.Plates;
+    function eq(label, got, want) { if (String(got) === String(want)) ok(label, "→ " + got); else bad(label, "기대 " + want + " / 실제 " + got); }
+
+    /* 원판 계산기 — 빈 봉 20kg */
+    eq("60kg 한쪽", P.text(60, 20), "20kg");
+    eq("55kg 한쪽", P.text(55, 20), "15+2.5kg");
+    eq("40kg 한쪽", P.text(40, 20), "10kg");
+    eq("82.5kg 한쪽", P.text(82.5, 20), "25+5+1.25kg");
+    eq("100kg 한쪽", P.text(100, 20), "25+15kg");
+    eq("25kg (원판 2.5)", P.text(25, 20), "2.5kg");
+    eq("20kg (빈 봉)", P.text(20, 20), "원판 없이 빈 봉만 (20kg)");
+    eq("빈 봉 무게 확인", P.solve(60, 15).made, 60);
+    var low = P.solve(15, 20);
+    if (!low.ok && /빈 봉/.test(low.note)) ok("봉보다 가벼운 무게 안내", low.note); else bad("봉보다 가벼운 무게", low.note);
+    var odd = P.solve(41, 20);
+    if (!odd.ok && odd.made === 40) ok("반올림 안내", odd.note); else bad("반올림 안내", JSON.stringify(odd));
+    eq("한줄 문구", P.line(85, 20), "한쪽 25+5kg · 총 85kg");
+
+    /* 수영 · 러닝 */
+    var E = window.Endurance;
+    var today = new Date();
+    function key(d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+    var todayKey = key(today);
+    eq("수영 페이스 1500m 35분", E.paceText(2100, 1500, 100), "2:20");
+    eq("러닝 페이스 5.2km 28분", E.paceText(1680, 5.2, 1), "5:23");
+    eq("시간 표기 3725초", E.clock(3725), "1:02:05");
+
+    E.importData({ v: 1, items: [
+      { id: "a", date: todayKey, sport: "swim", dist: 1500, sec: 2100, stroke: "자유형", pool: 25 },
+      { id: "b", date: todayKey, sport: "run", dist: 5.2, sec: 1680, type: "이지런" }
+    ] });
+    var w = E.weekStats();
+    eq("주간 수영 거리", w.swim.dist, 1500);
+    eq("주간 러닝 거리", w.run.dist, 5.2);
+    eq("주간 수영 페이스", E.paceText(w.swim.sec, w.swim.dist, 100), "2:20");
+    eq("기록 2건", E.recent(5).length, 2);
+
+    var raw = JSON.parse(window.localStorage.getItem(E.KEY));
+    if (raw && raw.items && raw.items.length === 2) ok("저장 키에 2건 기록", E.KEY); else bad("저장 형식", JSON.stringify(raw));
+
+    var exp = E.exportData();
+    E.importData({ v: 1, items: [] });
+    eq("삭제 후 0건", E.recent(5).length, 0);
+    E.importData(exp);
+    eq("백업 복원 후 2건", E.recent(5).length, 2);
+
+    done();
+  })();
+
+  function done() {
+    log("");
+    log(fails === 0 ? "결론: PASS " + pass + " · FAIL 0" : "결론: PASS " + pass + " · FAIL " + fails);
+    try { window.__MEM__.clear(); } catch (e) {}
+  }
+})();
+</script>
+</body></html>
