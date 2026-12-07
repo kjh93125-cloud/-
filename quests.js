@@ -513,7 +513,7 @@
       items: coolItems
     });
 
-    return { groups: groups, plan: plan, mainCount: mainItems.length };
+    return { groups: groups, plan: plan, mainCount: mainItems.length, env: first };
   }
 
   function stage1Main(envs, level) {
@@ -560,12 +560,16 @@
 
     var s1Period = lvl === 0 ? "1~3주" : lvl === 2 || lvl === 3 ? "1주" : "1~2주";
 
+    // 세션 환경을 먼저 정하고, Stage 1 문구도 같은 환경 기준으로 씁니다.
+    var session = buildSession(envs, level, candidate || { priority: ["core"] }, sports, state.sessionMin);
+    var stageEnvs = session.env ? [session.env].concat(envs.filter(function (e) { return e !== session.env; })) : envs;
+
     var stages = [
       {
         n: "Stage 1",
         period: s1Period,
         title: lvl === 0 ? "무통 적응 (가장 가볍게)" : "RBE 무통 적응",
-        main: stage1Main(envs, level),
+        main: stage1Main(stageEnvs, level),
         volume: vol.s1,
         unlock: lvl === 0 ? "세션 5/6 + 통증 0 + 2주 유지" : "세션 5/6 + 통증 0",
         state: "active",
@@ -598,7 +602,6 @@
       }
     ];
 
-    var session = buildSession(envs, level, candidate || { priority: ["core"] }, sports, state.sessionMin);
     var envShort = envs.map(function (e) { return ENV_LABEL[e]; }).join(" + ");
 
     return {
