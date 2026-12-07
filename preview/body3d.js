@@ -224,7 +224,7 @@ export async function createViewer(container, opts) {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 30);
-  const FIT_DIST = 3.75;
+  const FIT_DIST = 3.45;
   const target = new THREE.Vector3(0, 0.02, 0);
 
   const hemi = new THREE.HemisphereLight(0xffffff, 0x8fa3b5, 1.15);
@@ -245,7 +245,7 @@ export async function createViewer(container, opts) {
     muscle: 0.35,
     az: VIEWS.iso.az,
     pol: VIEWS.iso.pol,
-    dist: 3.75,
+    dist: 3.45,
     autoRotate: false,
     dirty: true,
     ready: false
@@ -319,8 +319,8 @@ export async function createViewer(container, opts) {
     }
     if (xs.length < 8) { ring.visible = false; return; }
     ring.visible = true;
-    const rx = pct(xs, 0.82);
-    const rzMin = pct(zs, 0.06), rzMax = pct(zs, 0.94);
+    const rx = pct(xs, 0.97) * 1.03;
+    const rzMin = pct(zs, 0.03), rzMax = pct(zs, 0.97);
     const cz = (rzMin + rzMax) / 2, rz = Math.max(0.02, (rzMax - rzMin) / 2);
     const seg = 72, arr = new Float32Array(seg * 3);
     for (let i = 0; i < seg; i++) {
