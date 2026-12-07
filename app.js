@@ -285,6 +285,7 @@
       renderQuests();
       renderToday();
       renderTitles();
+      saveOnboarding();
     }
     updateRecordUI();
     refreshCTA();
