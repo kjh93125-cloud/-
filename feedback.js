@@ -53,7 +53,10 @@
       + " · " + (window.Quests ? Quests.LEVEL_LABEL[s.level] : s.level)
       + " · " + (window.Quests ? s.envs.map(function (e) { return Quests.ENV_LABEL[e]; }).join("+") : s.envs.join("+")));
     if (s.sports && s.sports.length > 1 && window.MultiSport) {
-      lines.push("· 병행 종목: " + window.MultiSport.splitLine(s.sessions, s.sports, s.sportMain));
+      var sp = s.sports.slice();
+      if (sp.indexOf(s.sportMain) > 0) { sp.splice(sp.indexOf(s.sportMain), 1); sp.unshift(s.sportMain); }
+      if (s.multiSolution === "focus2") sp = sp.slice(0, 2);
+      lines.push("· 병행 종목: " + window.MultiSport.splitLine(s.sessions, sp, s.sportMain));
     }
     if (scan.mode === "skip") lines.push("· 자기 상태: " + (SELF[s.selfState] || s.selfState));
     lines.push("· 진행 방식: " + (MODE[scan.mode] || scan.mode || "—")
@@ -97,7 +100,7 @@
       if (s.custom.mode === "autonomous") lines.push("· 루틴 존중 모드(상급): 추천과 달라도 수정 없이 수행 결과만 저장");
       if (s.custom.review) {
         var warns = s.custom.review.filter(function (r) { return r.lv !== "ok"; });
-        lines.push("· 코치 검토 보완점: " + warns.length + "건" + (warns.length ? " — " + warns.slice(0, 3).map(function (r) { return r.text; }).join(" / ") : ""));
+        lines.push((s.custom.mode === "autonomous" ? "· 코치 점검(부상·과부하): " : "· 코치 검토 보완점: ") + warns.length + "건" + (warns.length ? " — " + warns.slice(0, 3).map(function (r) { return r.text; }).join(" / ") : ""));
       }
       if (s.custom.done) {
         lines.push("· 내 루틴 수행 기록: 수행능력 " + (PERF[s.custom.perf] || "—") + " · 컨디션 " + (COND[s.custom.cond] || "—")

@@ -652,8 +652,11 @@
       sports.splice(sports.indexOf(mainSport), 1);
       sports.unshift(mainSport);
     }
-    var splitLine = window.MultiSport && sports.length > 1
-      ? window.MultiSport.splitLine(state.sessions, sports, sports[0])
+    // 선택한 해법(2종목 집중)이 있으면 단계 문구의 주간 배분도 그 기준으로 맞춥니다.
+    var lineSports = sports;
+    if (state.multiSolution === "focus2" && sports.length > 2) lineSports = sports.slice(0, 2);
+    var splitLine = window.MultiSport && lineSports.length > 1
+      ? window.MultiSport.splitLine(state.sessions, lineSports, lineSports[0])
       : "";
 
     var vol = [
