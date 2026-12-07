@@ -224,7 +224,7 @@ export async function createViewer(container, opts) {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 30);
-  const FIT_DIST = 3.45;
+  const FIT_DIST = 3.62;
   const target = new THREE.Vector3(0, 0.02, 0);
 
   const hemi = new THREE.HemisphereLight(0xffffff, 0x8fa3b5, 1.15);
@@ -245,7 +245,7 @@ export async function createViewer(container, opts) {
     muscle: 0.35,
     az: VIEWS.iso.az,
     pol: VIEWS.iso.pol,
-    dist: 3.45,
+    dist: 3.62,
     autoRotate: false,
     dirty: true,
     ready: false
