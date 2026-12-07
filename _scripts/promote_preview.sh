@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # ============================================================
-#  preview/ → 운영(루트) 승격 스크립트 — v0.5.0
+#  preview/ → 운영(루트) 승격 스크립트 — v0.6.0
 #
 #  하는 일
 #   1) 승격 전 점검(_scripts/preflight_promote.py) — 실패하면 아무것도 바꾸지 않습니다.
 #   2) 지금 운영 파일을 _backup/YYYYMMDD-HHMMSS/ 로 백업
 #   3) preview/ 산출물을 루트로 복사하며 안전 치환
-#        · config.js 버전: 0.5.0-preview → 0.5.0-beta
+#        · config.js 버전: 0.6.0-preview → 0.6.0-beta
 #        · index.html: preview 전용 스크립트(scope.js·preview-ui.js)·QA 수집기 제거
-#        · 캐시버스팅 ?v=0.5.0 유지
+#        · 캐시버스팅 ?v=0.6.0 유지
 #        · sw.js(서비스워커)는 루트로 복사 — 상대 경로라 / 와 /preview/ 모두에서 동작
 #   4) 승격 후 재점검 + 결과 보고서(_qa/promote_*.md) 작성
 #
@@ -33,7 +33,7 @@ for a in "$@"; do
 done
 
 echo "══════════════════════════════════════════════"
-echo " v0.5.0 운영 승격 (preview → root)"
+echo " v0.6.0 운영 승격 (preview → root)"
 echo "══════════════════════════════════════════════"
 
 python3 _scripts/preflight_promote.py
@@ -46,9 +46,9 @@ fi
 
 echo ""
 echo "승격 대상"
-echo "  · index.html · app.js · config.js  (v0.5.0 로 교체)"
-echo "  · 신규: plates.js · endurance.js · body3d-api.js · body3d.js · anim3d.js"
-echo "          feature-ui.js · charts.js · data-admin.js · sw.js · v040.css · v050.css"
+echo "  · index.html · app.js · config.js  (v0.6.0 로 교체)"
+echo "  · 신규: plates.js · endurance.js · body3d-api.js · body3d.js · anim3d.js · v060.js · livecam.js"
+echo "          feature-ui.js · charts.js · data-admin.js · sw.js · v040.css · v050.css · v060.css"
 echo "  · 자산: assets/body-mesh.bin (+라이선스) · vendor/three.module.js"
 echo "  · preview 전용(scope.js · preview-ui.js)은 운영에 배포하지 않습니다."
 if [ "$ASSUME" != "1" ]; then
@@ -88,14 +88,15 @@ write(os.path.join(root, "index.html"), idx)
 
 # config.js: 버전 표기만 운영값으로
 cfg = read(os.path.join(pre, "config.js"))
-cfg = cfg.replace('version: "0.5.0-preview"', 'version: "0.5.0-beta"')
+cfg = cfg.replace('version: "0.6.0-preview"', 'version: "0.6.0-beta"')
 cfg = re.sub(r"\n\s*preview: true,.*", "", cfg)
-cfg = re.sub(r'\n\s*versionLabel: "v0\.5\.0 미리보기",', "", cfg)
+cfg = re.sub(r'\n\s*versionLabel: "v0\.6\.0 미리보기",', "", cfg)
 write(os.path.join(root, "config.js"), cfg)
 
 # 코드·스타일
 for f in ["app.js", "plates.js", "endurance.js", "body3d.js", "anim3d.js", "body3d-api.js",
-          "feature-ui.js", "charts.js", "data-admin.js", "sw.js", "v040.css", "v050.css"]:
+          "feature-ui.js", "charts.js", "data-admin.js", "sw.js", "v040.css", "v050.css",
+          "v060.js", "livecam.js", "v060.css"]:
     shutil.copyfile(os.path.join(pre, f), os.path.join(root, f))
 
 # 자산(모듈의 상대 경로 ./assets, ./vendor 기준 = 루트)
@@ -124,41 +125,41 @@ root = sys.argv[1]
 bad = []
 idx = open(os.path.join(root, "index.html"), encoding="utf-8").read()
 cfg = open(os.path.join(root, "config.js"), encoding="utf-8").read()
-for token in ("scope.js", "preview-ui.js", "PREVIEW 검증용", "__QA_ERRORS__", "0.5.0-preview"):
+for token in ("scope.js", "preview-ui.js", "PREVIEW 검증용", "__QA_ERRORS__", "0.6.0-preview"):
     if token in idx:
         bad.append("index.html 에 남음: " + token)
-if 'version: "0.5.0-beta"' not in cfg:
-    bad.append("config.js 버전이 0.5.0-beta 가 아님")
+if 'version: "0.6.0-beta"' not in cfg:
+    bad.append("config.js 버전이 0.6.0-beta 가 아님")
 if "preview: true" in cfg:
     bad.append("config.js 에 preview 설정이 남음")
 for f in ("plates.js", "endurance.js", "body3d.js", "anim3d.js", "body3d-api.js",
           "feature-ui.js", "charts.js", "data-admin.js", "sw.js", "v040.css", "v050.css",
-          "assets/body-mesh.bin", "vendor/three.module.js"):
+          "v060.js", "livecam.js", "v060.css", "assets/body-mesh.bin", "vendor/three.module.js"):
     if not os.path.exists(os.path.join(root, f)):
         bad.append("누락: " + f)
-for f in ("feature-ui.js", "charts.js", "data-admin.js"):
+for f in ("feature-ui.js", "charts.js", "data-admin.js", "v060.js", "livecam.js"):
     if f not in idx:
         bad.append("index.html 에 " + f + " 스크립트 없음")
 if bad:
     for b in bad:
         print("  ✗ " + b)
     sys.exit(1)
-print("  ✓ preview 코드 미배포 · 버전 0.5.0-beta · 신규 모듈 4종+자산 존재")
+print("  ✓ preview 코드 미배포 · 버전 0.6.0-beta · 신규 모듈 7종+자산 존재")
 PY
 
-python3 _scripts/check_js.py app.js plates.js endurance.js body3d.js anim3d.js body3d-api.js feature-ui.js charts.js data-admin.js sw.js
+python3 _scripts/check_js.py app.js plates.js endurance.js body3d.js anim3d.js body3d-api.js feature-ui.js charts.js data-admin.js v060.js livecam.js sw.js
 
 # ---------- 보고서 ----------
 REPORT="$ROOT/_qa/promote_${STAMP}.md"
 mkdir -p "$ROOT/_qa"
 {
-  echo "# 운영 승격 기록 — v0.5.0"
+  echo "# 운영 승격 기록 — v0.6.0"
   echo ""
   echo "- 시각: $(date '+%Y-%m-%d %H:%M:%S')"
   echo "- 백업 폴더: _backup/${STAMP}/"
-  echo "- 버전: preview 0.5.0-preview → 운영 0.5.0-beta"
+  echo "- 버전: preview 0.6.0-preview → 운영 0.6.0-beta"
   echo "- 저장소 호환: v1 fitplace.bodyscan.beta.v1 · v2 fitplace.bodyscan.log.v2 · 무게 loads.v1 · 온보딩 onboard.v2 — **키·스키마 변경 없음**"
-  echo "- 신규 키: endurance.v1 · swaps.v1 · body3d.muscle · bar · backup.at (모두 기존 기록과 무관)"
+  echo "- 신규 키: endurance.v1 · swaps.v1 · body3d.muscle · bar · backup.at · tune.v1 · scans.v1 · gear.v1 · injury.v1 · superset.v1 (모두 기존 기록과 무관)"
   echo "- preview 전용(scope.js · preview-ui.js · QA 오류 수집기)은 운영에 배포하지 않음"
   echo "- 서비스워커(sw.js)는 상대 경로 기준이라 / 와 /preview/ 양쪽에서 각자의 범위로 동작합니다."
   echo ""
@@ -177,6 +178,6 @@ echo "▸ 보고서: _qa/promote_${STAMP}.md"
 echo ""
 echo "══════════════════════════════════════════════"
 echo " 승격 완료 — 아직 커밋/푸시하지 않았습니다."
-echo "  git add -A && git commit -m 'v0.5.0: 성장 차트·오프라인 PWA·데이터 관리 마무리' && git push"
+echo "  git add -A && git commit -m 'v0.6.0: P0 53건 완결 — 촬영 코치·체형 보정/이력·기구·슈퍼세트' && git push"
 echo " 되돌리기: cp -p _backup/${STAMP}/* .   (루트에서)"
 echo "══════════════════════════════════════════════"

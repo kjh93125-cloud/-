@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # ============================================================
-#  v0.5.0 preview/ 빌드 — 운영 루트는 건드리지 않습니다.
+#  v0.6.0 preview/ 빌드 — 운영 루트는 건드리지 않습니다.
 #
-#  1) 운영 파일을 preview/ 로 복사 + v0.4.0 패치 → v0.5.0 패치(앵커 검증 포함)
+#  1) 운영 파일을 preview/ 로 복사 + v0.4.0 → v0.5.0 → v0.6.0 패치(앵커 검증 포함)
 #  2) three.js 로컬 벤들 확인
 #  3) 3D 메시 자산은 이미 생성되어 있으면 그대로 사용(필요 시 _scripts/body_asset_build.py)
 #  4) 문법 검사 → 실패하면 배포하지 않도록 0이 아닌 값으로 종료
@@ -14,6 +14,7 @@ echo "▸ 작업 폴더: $ROOT"
 
 python3 _scripts/apply_v040_patches.py
 python3 _scripts/apply_v050_patches.py
+python3 _scripts/apply_v060_patches.py
 
 # three.js 벤들 (없을 때만 내려받습니다 · MIT)
 mkdir -p preview/vendor
@@ -36,6 +37,6 @@ python3 _scripts/check_js.py \
   preview/scope.js preview/plates.js preview/endurance.js \
   preview/body3d.js preview/anim3d.js preview/body3d-api.js preview/preview-ui.js \
   preview/feature-ui.js preview/charts.js preview/data-admin.js preview/sw.js \
-  preview/app.js
+  preview/v060.js preview/livecam.js preview/app.js
 
 echo "▸ 완료 — 배포: preview/ 폴더를 그대로 커밋·푸시하면 https://kjh93125-cloud.github.io/-/preview/ 에 반영됩니다."

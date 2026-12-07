@@ -67,6 +67,16 @@ export function morphWeights(params, gender) {
   add("thigh", wHip * 0.45);
   add("upperArm", wSh * 0.3);
 
+  /*@v060:weights 수동 보정(가슴·허벅지·종아리) 배율 — 1.0이 기준 */
+  const addF = (name, f, sens) => {
+    if (!isFinite(f)) return;
+    if (Math.abs(f - 1) < 0.004) return;
+    out.push([name, clamp((f - 1) / sens, -1, 1)]);
+  };
+  addF("chest", Number(p.chestF), 0.10);
+  addF("thigh", Number(p.thighF), 0.12);
+  addF("calf", Number(p.calfF), 0.14);
+
   /* 근육 표현 0~1 — 형태만 바꾸는 시각값(체성분 아님) */
   const m = clamp(Number(p.muscle), 0, 1);
   if (isFinite(m) && m > 0.02) add("maxmuscle-averageweight", m * 0.9);
@@ -78,6 +88,19 @@ export function morphWeights(params, gender) {
     if (bmi > 25) add("averagemuscle-maxweight", clamp((bmi - 25) / 14, 0, 0.75));
     else if (bmi < 20) add("averagemuscle-minweight", clamp((20 - bmi) / 6, 0, 0.8));
   }
+  return out;
+}
+
+/*@v060:blend 두 시점의 비율을 부드럽게 잇습니다(4주~1년 모프 보간). */
+function blendParams(a, b, t) {
+  const A = a || {}, B = b || {};
+  const out = {};
+  Object.keys(Object.assign({}, A, B)).forEach((k) => {
+    const x = Number(A[k]), y = Number(B[k]);
+    if (isFinite(x) && isFinite(y)) out[k] = x + (y - x) * t;
+    else if (isFinite(y)) out[k] = y;
+    else if (isFinite(x)) out[k] = x;
+  });
   return out;
 }
 
@@ -248,7 +271,8 @@ export async function createViewer(container, opts) {
     dist: 3.62,
     autoRotate: false,
     dirty: true,
-    ready: false
+    ready: false,
+    anim: null
   };
 
   const group = new THREE.Group();
@@ -333,11 +357,12 @@ export async function createViewer(container, opts) {
     ring.geometry.computeBoundingSphere();
   }
 
-  function updateMeshes() {
-    const sw = morphWeights(Object.assign({}, state.now, { muscle: state.muscle }), state.gender);
+  /*@v060:paint */
+  function paintMeshes(nowP, goalP) {
+    const sw = morphWeights(Object.assign({}, nowP, { muscle: state.muscle }), state.gender);
     applyWeights(geoSolid, info.base, sw, asset, state.gender);
-    if (state.ghost && state.goal) {
-      const gw = morphWeights(Object.assign({}, state.goal, { muscle: state.muscle }), state.gender);
+    if (state.ghost && goalP) {
+      const gw = morphWeights(Object.assign({}, goalP, { muscle: state.muscle }), state.gender);
       applyWeights(geoGhost, info.base, gw, asset, state.gender);
     } else if (state.ghost) {
       applyWeights(geoGhost, info.base, sw, asset, state.gender);
@@ -347,6 +372,8 @@ export async function createViewer(container, opts) {
     applyRing(rings[2], 0.10);
     state.dirty = true;
   }
+
+  function updateMeshes() { paintMeshes(state.now, state.goal); }
 
   function resize() {
     const w = Math.max(180, wrap.clientWidth || container.clientWidth || 300);
@@ -452,6 +479,15 @@ export async function createViewer(container, opts) {
     raf = requestAnimationFrame(frame);
     if (!visible) return;
     if (state.autoRotate) { state.az += 0.35; placeCamera(); }
+    if (state.anim) {
+      const k = clamp((t - state.anim.t0) / state.anim.dur, 0, 1);
+      const e = 1 - Math.pow(1 - k, 3);
+      paintMeshes(
+        blendParams(state.anim.from, state.now, e),
+        state.goal ? blendParams(state.anim.fromGoal, state.goal, e) : null
+      );
+      if (k >= 1) state.anim = null;
+    }
     if (!state.dirty) return;
     if (t - last < 28) return;       // 모프 계산은 ~30fps로 제한
     last = t;
@@ -483,8 +519,16 @@ export async function createViewer(container, opts) {
 
   return {
     el: wrap,
-    setParams(params) { state.now = params || {}; updateMeshes(); },
-    setCompare(now, goal) { state.now = now || {}; state.goal = goal || null; updateMeshes(); },
+    setParams(params) { state.now = params || {}; state.anim = null; updateMeshes(); },
+    /*@v060:ease 시점·보정 변경은 700ms 동안 부드럽게 이어집니다. */
+    setCompare(now, goal) {
+      const from = state.now || {}, fromGoal = state.goal || null;
+      state.now = now || {};
+      state.goal = goal || null;
+      if (o.ease === false) { state.anim = null; updateMeshes(); return; }
+      state.anim = { t0: performance.now(), from: from, fromGoal: fromGoal, dur: 700 };
+      state.dirty = true;
+    },
     setView(name) { const v = VIEWS[name] || VIEWS.iso; state.az = v.az; state.pol = v.pol; placeCamera(); },
     setGender(g) {
       state.gender = g === "female" ? "female" : "male";
@@ -492,7 +536,7 @@ export async function createViewer(container, opts) {
       info.base = info2.base; info.minY = info2.minY; info.maxY = info2.maxY; info.height = info2.height;
       updateMeshes();
     },
-    setMuscle(v) { state.muscle = clamp(Number(v) || 0, 0, 1); updateMeshes(); },
+    setMuscle(v) { state.muscle = clamp(Number(v) || 0, 0, 1); state.anim = null; updateMeshes(); },
     setVisible(v) { visible = !!v; if (visible) state.dirty = true; },
     dispose() {
       cancelAnimationFrame(raf);

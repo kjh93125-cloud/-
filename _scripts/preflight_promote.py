@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-승격 전 점검(preflight) — preview/ → 운영(루트) 승격 전에 반드시 통과해야 합니다. (v0.5.0)
+승격 전 점검(preflight) — preview/ → 운영(루트) 승격 전에 반드시 통과해야 합니다. (v0.6.0)
 
 차단(exit 1) 조건:
   1. preview/ 산출물·신규 모듈 누락
@@ -25,10 +25,11 @@ REQUIRED_PREVIEW = [
     "index.html", "config.js", "app.js",
     "plates.js", "endurance.js", "body3d-api.js", "body3d.js", "anim3d.js",
     "feature-ui.js", "charts.js", "data-admin.js", "sw.js",
+    "v060.js", "livecam.js", "v060.css",
     "scope.js", "preview-ui.js", "v040.css", "v050.css",
     "assets/body-mesh.bin", "vendor/three.module.js",
 ]
-PROMOTED_SCRIPTS = ["feature-ui.js", "charts.js", "data-admin.js"]
+PROMOTED_SCRIPTS = ["feature-ui.js", "charts.js", "data-admin.js", "v060.js", "livecam.js"]
 
 
 def read(path):
@@ -60,7 +61,7 @@ def main():
     # 2. 문법
     for f in ["app.js", "plates.js", "endurance.js", "body3d-api.js", "body3d.js", "anim3d.js",
               "feature-ui.js", "charts.js", "data-admin.js", "sw.js",
-              "scope.js", "preview-ui.js"]:
+              "v060.js", "livecam.js", "scope.js", "preview-ui.js"]:
         p = os.path.join(PRE, f)
         if os.path.exists(p):
             ok, err = js_ok(p)
@@ -106,20 +107,22 @@ def main():
         errors.append("승격본에 v0.4.0 스타일(v040.css) 링크가 없습니다.")
     if "v050.css" not in stripped:
         errors.append("승격본에 v0.5.0 스타일(v050.css) 링크가 없습니다.")
-    if "0.5.0-preview" in stripped:
+    if "v060.css" not in stripped:
+        errors.append("승격본에 v0.6.0 스타일(v060.css) 링크가 없습니다.")
+    if "0.6.0-preview" in stripped:
         errors.append("승격본 index.html에 preview 버전 표기가 남습니다.")
 
     cfg = read(os.path.join(PRE, "config.js"))
-    cfg_promoted = cfg.replace('version: "0.5.0-preview"', 'version: "0.5.0-beta"')
+    cfg_promoted = cfg.replace('version: "0.6.0-preview"', 'version: "0.6.0-beta"')
     cfg_promoted = re.sub(r"\n\s*preview: true,.*", "", cfg_promoted)
-    cfg_promoted = re.sub(r'\n\s*versionLabel: "v0\.5\.0 미리보기",', "", cfg_promoted)
-    if "preview: true" in cfg_promoted or "0.5.0-preview" in cfg_promoted:
+    cfg_promoted = re.sub(r'\n\s*versionLabel: "v0\.6\.0 미리보기",', "", cfg_promoted)
+    if "preview: true" in cfg_promoted or "0.6.0-preview" in cfg_promoted:
         errors.append("승격본 config.js에 preview 설정이 남습니다.")
 
     # 6. 버전 표기
     for f in ("index.html", "config.js"):
         p = os.path.join(PRE, f)
-        if os.path.exists(p) and "0.5.0" not in read(p):
+        if os.path.exists(p) and "0.6.0" not in read(p):
             errors.append("버전 표기 누락: " + f)
 
     # 7. 서비스워커 자기검사(상대 경로) · 등록 코드 확인
@@ -140,6 +143,7 @@ def main():
         print("\n승격 중단 — 위 항목을 해결한 뒤 다시 실행하세요.")
         return 1
     print("  ✓ 모든 점검 통과")
+    print("  ✓ 신규 저장소 키: tune.v1 · scans.v1 · gear.v1 · injury.v1 · superset.v1")
     print("  ✓ v0.3.0 저장소 키·스키마 유지 확인 (v1 `fitplace.bodyscan.beta.v1`, v2 `fitplace.bodyscan.log.v2`, 무게 `loads.v1`, 온보딩 `onboard.v2`)")
     return 0
 

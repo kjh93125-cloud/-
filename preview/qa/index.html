@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>v0.5.0 preview QA</title>
+<title>v0.6.0 preview QA</title>
 <style>
   body { font: 13px/1.55 -apple-system, "Segoe UI", system-ui, sans-serif; margin: 0; padding: 16px 18px 60px; color: #101828; background: #f6f8fa; }
   h1 { font-size: 17px; margin: 0 0 4px; }
@@ -21,7 +21,7 @@
 </style>
 </head>
 <body>
-<h1>v0.5.0 preview 자동 점검</h1>
+<h1>v0.6.0 preview 자동 점검</h1>
 <p class="hint">운영(v0.3.0)은 건드리지 않고 <code>preview/</code>만 검사합니다. 360·390px 두 화면에서 넘침·차트·서비스워커·데이터 카드·전체 삭제를 확인합니다.</p>
 <div class="row">
   <button class="primary" id="run">점검 시작</button>
@@ -170,7 +170,7 @@
 
       if (!d.getElementById("mainApp").hidden) pass(label + " 메인 화면 진입(시드 프로필 복원)"); else fail(label + " 온보딩으로 떨어짐");
       if (d.querySelector(".preview-badge")) pass(label + " PREVIEW 배지 표시"); else fail(label + " PREVIEW 배지 없음");
-      if (ww.APP_CONFIG && ww.APP_CONFIG.version === "0.5.0-preview") pass(label + " 버전 0.5.0-preview"); else fail(label + " 버전 불일치");
+      if (ww.APP_CONFIG && ww.APP_CONFIG.version === "0.6.0-preview") pass(label + " 버전 0.6.0-preview"); else fail(label + " 버전 불일치");
 
       var recTab = d.querySelector('#tabbar [data-tab="record"]');
       if (recTab) recTab.click();
@@ -215,7 +215,7 @@
         var hasReg = await ww.navigator.serviceWorker.getRegistration().then(function (r) { return !!r; });
         if (hasReg) pass(label + " 서비스워커 등록"); else fail(label + " 서비스워커 미등록");
         var keys = await ww.caches.keys();
-        if (keys.some(function (k) { return k.indexOf("bodyscan-0.5.0") === 0; })) pass(label + " v0.5.0 캐시", keys.join(",")); else fail(label + " 캐시 없음", keys.join(","));
+        if (keys.some(function (k) { return k.indexOf("bodyscan-0.6.0") === 0; })) pass(label + " v0.6.0 캐시", keys.join(",")); else fail(label + " 캐시 없음", keys.join(","));
       } catch (e) { fail(label + " 서비스워커 점검", String(e).slice(0, 80)); }
 
       /* 체형 탭 */

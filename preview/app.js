@@ -169,6 +169,7 @@
     renderBodyStats();
     goTab(tab || (S.onbEdit ? "body" : "today"));
     S.onbEdit = false;
+    /*@v060:enter*/ if (window.V060 && window.V060.onEnterMain) { try { window.V060.onEnterMain(); } catch (e) { /* 무시 */ } }
     try { window.scrollTo({ top: 0, behavior: "auto" }); } catch (e) { window.scrollTo(0, 0); }
   }
 
@@ -590,6 +591,9 @@
         try {
           var o = JSON.parse(txt);
           o.log = window.Log.exportData();
+          /*@v060:backup*/
+          if (window.Endurance) { try { o.endurance = window.Endurance.exportData(); } catch (e2) { /* 무시 */ } }
+          if (window.V060) { try { o.scans = window.V060.scans.exportData(); } catch (e2) { /* 무시 */ } }
           txt = JSON.stringify(o, null, 2);
         } catch (e) { /* v1만 담아도 백업은 진행 */ }
       }
@@ -1352,6 +1356,7 @@
     renderFrames(res);
     renderGate(res, failed);
     refreshCTA();
+    /*@v060:scan*/ if (window.V060 && window.V060.onScan) { try { window.V060.onScan(S.scan, failed); } catch (e) { /* 안내 카드는 없어도 화면은 동작 */ } }
   }
 
   function renderFrames(res) {
@@ -2442,6 +2447,10 @@
     var label = TIME_LABEL[idx];
     var now = { shoulderFrac: m.shoulderFrac, waistFrac: m.waistFrac, hipFrac: m.hipFrac, legRatio: m.legRatio, cva: m.cva };
     var goal = paramsAt(weeks);
+    /*@v060:tune*/ if (window.V060 && window.V060.mergeParams) {
+      try { window.V060.mergeParams(now); window.V060.mergeParams(goal); } catch (e) { /* 보정값이 없어도 동작 */ }
+    }
+    now.bmi = bmi(); goal.bmi = bmi();
     window.Avatar.render($("baGhost"), now, null, { ghost: true });
     window.Avatar.render($("baGoal"), goal, S.faceURL);
     window.Avatar.render($("baSideNow"), now, null, { ghost: true });
@@ -2489,10 +2498,7 @@
     if (window.Body3D && S.tab === "body") {
       try {
         window.Body3D.setGender(S.gender);
-        window.Body3D.setCompare(
-          { shoulderFrac: m.shoulderFrac, waistFrac: m.waistFrac, hipFrac: m.hipFrac, legRatio: m.legRatio, bmi: bmi() },
-          { shoulderFrac: goal.shoulderFrac, waistFrac: goal.waistFrac, hipFrac: goal.hipFrac, legRatio: goal.legRatio, bmi: bmi() }
-        );
+        /*@v060:body3d*/ window.Body3D.setCompare(now, goal);
       } catch (e) { /* 3D가 없어도 2D는 동작 */ }
     }
   }
@@ -2752,6 +2758,8 @@
             try {
               var o = JSON.parse(reader.result);
               if (o && o.log) lr = window.Log.importData(o.log);
+              /*@v060:import*/
+              if (o && o.scans && window.V060) { try { window.V060.scans.importData(JSON.stringify(o.scans)); } catch (e2) { /* 무시 */ } }
             } catch (e) { lr = null; }
           }
           if (r.ok) {
@@ -2765,6 +2773,7 @@
             renderSplitCard();
             renderQuests(true);
             renderTitles();
+            /*@v060:scanrender*/ if (window.V060) { try { window.V060.scans.render(); } catch (e2) { /* 무시 */ } }
           } else {
             toast(r.reason || "불러오지 못했습니다.");
           }
@@ -3142,6 +3151,7 @@
     })());
     /*@v040:swapapply*/
     q = applySwaps(q);
+    /*@v060:gear*/ if (window.V060 && window.V060.filterGear) { try { q = window.V060.filterGear(q); } catch (e) { /* 기구 필터 실패는 무시 */ } }
     S.plan = q.plan;
     S.todayQ = q;
     var mainGroup = q.daily.filter(function (g) { return g.key === "main"; })[0];
@@ -3221,7 +3231,7 @@
             var volTxt = doneSets.length
               ? "볼륨 " + fmtNum(window.Log.volume(doneSets)) + "kg · 1RM " + window.Weights.fmtNum(window.Log.bestE1rm(doneSets)) + "kg"
               : "세트 번호를 누르면 저장됩니다";
-            return '<li class="' + liCls + '" data-item="' + key + '" data-main="1" data-ex="' + esc(d.name) + '" data-sets="' + total + '" data-reps="' + repTarget(d.detail) + '"' + wtAttrs + '>' +
+            return '<li class="' + liCls + '" data-item="' + key + '" data-main="1" data-site="' + esc(d.site || "") + '" data-ex="' + esc(d.name) + '" data-sets="' + total + '" data-reps="' + repTarget(d.detail) + '"' + wtAttrs + '>' +
               '<div class="q-top"><b>' + d.name + safeTag + '</b>' + guide + swapBtn + '</div>' +
               '<small>' + d.detail + '</small>' +
               progressionLine(d, load, prev) +
@@ -3232,7 +3242,7 @@
               '<div class="set-row">' + restBtns + '</div>' +
               '</li>';
           }
-          return '<li class="' + liCls + '" data-item="' + key + '" data-main="1"' + wtAttrs + '>' +
+          /*@v060:site*/ return '<li class="' + liCls + '" data-item="' + key + '" data-main="1" data-site="' + esc(d.site || "") + '" data-ex="' + esc(d.name) + '"' + wtAttrs + '>' +
             '<div class="q-top"><b>' + d.name + safeTag + '</b>' + guide + swapBtn + '</div>' +
             '<small>' + d.detail + '</small>' +
             weightRow(d, load) +
@@ -3705,6 +3715,18 @@
     if (!$("fbPreview")) return;
     $("fbPreview").textContent = window.Feedback.buildText(snapshot());
   }
+
+  /* ================= v0.6.0 모듈 훅 =================
+     v060.js(수동 보정 · 스캔 이력 · 기구 · 슈퍼세트 · 히스토리)가
+     앱 상태와 렌더 함수를 쓸 수 있도록 넘깁니다. 외부로 나가지 않습니다. */
+  /*@v060:api*/
+  window.BS = {
+    S: S, toast: toast, goOnb: goOnb, goTab: goTab, startRest: startRest,
+    renderBA: renderBA, renderTimeline: renderTimeline, renderBodyStats: renderBodyStats,
+    renderQuests: renderQuests, renderToday: renderToday, renderStep5: renderStep5,
+    saveOnboarding: saveOnboarding, profile: profile, bmi: bmi, paramsAt: paramsAt,
+    TIMES: TIMES, TIME_LABEL: TIME_LABEL
+  };
 
   /* ================= 초기화 ================= */
   function init() {

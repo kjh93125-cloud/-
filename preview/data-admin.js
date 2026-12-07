@@ -157,6 +157,7 @@
       ["세트", num(s.sets) + "개"],
       ["종목", s.exercises + "종"],
       ["수영·러닝", s.endurance + "건"],
+      /*@v060*/["스캔", (window.V060 ? window.V060.scans.count() : 0) + "건"],
       ["저장 용량", (s.bytes / 1024).toFixed(1) + "KB"]
     ].map(function (c) {
       return '<div class="data-stat"><span>' + c[0] + '</span><b>' + c[1] + '</b></div>';

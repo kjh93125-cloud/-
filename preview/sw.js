@@ -1,5 +1,5 @@
 /* ============================================================
-   체형스캔 서비스워커 — v0.5.0 (오프라인 PWA)
+   체형스캔 서비스워커 — v0.6.0 (오프라인 PWA)
    · 같은 폴더 기준 상대 경로만 사용합니다.
      preview/sw.js  → /preview/ 범위
      루트 sw.js     → / 범위 (승격 후)
@@ -9,7 +9,7 @@
    ============================================================ */
 "use strict";
 
-var VERSION = "0.5.0";
+/*@v060*/ var VERSION = "0.6.0";
 var CACHE = "bodyscan-" + VERSION;
 var ASSETS = [
   "./",
@@ -18,6 +18,9 @@ var ASSETS = [
   "./styles.css",
   "./v040.css",
   "./v050.css",
+  "./v060.css",
+  "./v060.js",
+  "./livecam.js",
   "./config.js",
   "./exercises.js",
   "./exercise-figs.js",
@@ -53,7 +56,7 @@ function base() {
 function abs(p) {
   try { return new URL(p, base()).href; } catch (e) { return p; }
 }
-/* 버전 쿼리(?v=0.5.0)는 캐시 키에서 떼어 같은 파일로 봅니다. */
+/* 버전 쿼리(?v=0.6.0)는 캐시 키에서 떼어 같은 파일로 봅니다. */
 function keyFor(url) {
   try {
     var u = new URL(url, base());

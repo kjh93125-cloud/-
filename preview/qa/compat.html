@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>v0.3.0 → v0.5.0 저장소 호환 QA</title>
+<title>v0.3.0 → v0.6.0 저장소 호환 QA</title>
 <style>
   body { font: 13px/1.6 -apple-system, "Segoe UI", system-ui, sans-serif; margin: 0; padding: 16px 18px 60px; color: #101828; background: #f6f8fa; }
   h1 { font-size: 17px; margin: 0 0 4px; }
@@ -15,9 +15,9 @@
 </style>
 </head>
 <body>
-<h1>v0.3.0 → v0.5.0 저장소 호환 점검</h1>
+<h1>v0.3.0 → v0.6.0 저장소 호환 점검</h1>
 <p class="hint">이 페이지는 <b>메모리 저장소</b>를 씁니다. 실제 브라우저 기록은 읽지도 쓰지도 않습니다.
-v0.3.0에서 쓰던 JSON을 그대로 넣고 v0.5.0 모듈(log · progress · weights)로 읽고·쓰고·되돌려 값이 100% 유지되는지 봅니다.</p>
+v0.3.0에서 쓰던 JSON을 그대로 넣고 v0.6.0 모듈(log · progress · weights)로 읽고·쓰고·되돌려 값이 100% 유지되는지 봅니다.</p>
 <button class="primary" id="run">호환 점검 실행</button>
 <div id="out" style="margin-top:12px">대기 중…</div>
 
@@ -170,7 +170,7 @@ v0.3.0에서 쓰던 JSON을 그대로 넣고 v0.5.0 모듈(log · progress · we
     holds(V030_LOG.pain, read.pain, "pain", errs);
     holds(V030_LOG.split, read.split, "split", errs);
     holds(V030_LOG.stats, read.stats, "stats", errs);
-    if (!errs.length) ok("v0.5.0이 v0.3.0 log.v2를 그대로 읽음", "세션 " + Object.keys(read.sessions).length + " · 운동 " + Object.keys(read.ex).length);
+    if (!errs.length) ok("v0.6.0이 v0.3.0 log.v2를 그대로 읽음", "세션 " + Object.keys(read.sessions).length + " · 운동 " + Object.keys(read.ex).length);
     else bad("log.v2 읽기 손실", errs.slice(0, 5).join(" / "));
 
     /* 2. export 왕복 */
@@ -233,7 +233,7 @@ v0.3.0에서 쓰던 JSON을 그대로 넣고 v0.5.0 모듈(log · progress · we
 
   function finish() {
     log("", null);
-    log(fails === 0 ? "결론: PASS " + passes + " · FAIL 0 — v0.3.0 기록은 v0.5.0에서 그대로 유지됩니다." :
+    log(fails === 0 ? "결론: PASS " + passes + " · FAIL 0 — v0.3.0 기록은 v0.6.0에서 그대로 유지됩니다." :
       "결론: PASS " + passes + " · FAIL " + fails + " — 위 FAIL 항목을 고쳐야 승격할 수 있습니다.", fails === 0 ? "pass" : "fail");
     try { window.__MEM__.clear(); } catch (e) { /* 무시 */ }
   }
