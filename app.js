@@ -2074,7 +2074,7 @@
     if (!S.bound5) {
       S.bound5 = true;
       $("timeSlider").addEventListener("input", function () {
-        S.timeIdx = Number(this.value); renderTimeline(); renderBA();
+        S.timeIdx = Number(this.value); renderTimeline(); renderBA(); renderBodyStats();
       });
       if ($("baWhen")) {
         $("baWhen").addEventListener("click", function (e) {
@@ -2082,7 +2082,7 @@
           var idx = TIMES.indexOf(Number(b.dataset.when));
           if (idx < 0) return;
           S.timeIdx = idx;
-          renderTimeline(); renderBA();
+          renderTimeline(); renderBA(); renderBodyStats();
         });
       }
       ["selFreq", "selDiet", "selSleep"].forEach(function (id) {
