@@ -122,6 +122,10 @@ def patch_app(js):
         """'<div class="q-top"><b>' + d.name + safeTag + '</b>' + guide + swapBtn + '</div>'""",
         "app/q-top-swap", 2)
 
+    # 1-b) v0.3.0 문구 오타 수정(통증 버튼) — v0.4.0에서 바로잡습니다.
+    if "통증이 왼어요" in js:
+        js = js.replace("통증이 왼어요", "통증이 왔어요")
+
     # 2) 교체 적용 (퀘스트 생성 직후)
     js = sub_once(
         js,

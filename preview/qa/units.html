@@ -66,7 +66,7 @@
     if (!low.ok && /빈 봉/.test(low.note)) ok("봉보다 가벼운 무게 안내", low.note); else bad("봉보다 가벼운 무게", low.note);
     var odd = P.solve(41, 20);
     if (!odd.ok && odd.made === 40) ok("반올림 안내", odd.note); else bad("반올림 안내", JSON.stringify(odd));
-    eq("한줄 문구", P.line(85, 20), "한쪽 25+5kg · 총 85kg");
+    eq("한줄 문구", P.line(85, 20), "한쪽 25+5+2.5kg · 총 85kg");
 
     /* 수영 · 러닝 */
     var E = window.Endurance;

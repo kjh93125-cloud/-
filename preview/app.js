@@ -2305,7 +2305,7 @@
     var sites = painSitesOf(d.name);
     var p = S.painBrake[d.name] || (sites.length ? { site: sites[0], kg: 0, alt: RECOVERY[sites[0]] } : null);
     var html = '<div class="pain-row">' +
-      '<button type="button" class="pain-btn" data-pain-open="1" aria-expanded="false">⚠ 통증이 왼어요</button>' +
+      '<button type="button" class="pain-btn" data-pain-open="1" aria-expanded="false">⚠ 통증이 왔어요</button>' +
       '<div class="pain-sites" hidden>' +
         ['shoulder', 'knee', 'waist'].map(function (s) { return '<button type="button" class="chip mini" data-pain-site="' + s + '">' + SITE_LABEL[s] + '</button>'; }).join("") +
       '</div></div>';
