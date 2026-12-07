@@ -22,9 +22,9 @@ function pose(o) {
     yaw: 0,         // 눕는 동작은 90° 돌려 옆에서 봅니다
     rootY: 0.95,    // 골반 높이(m)
     lean: 0,        // 상체 숙임(+)
-    hipL: [0, 0], hipR: [0, 0],   // [앞으로 들기, 옆으로 벌리기]
+    hipL: [0, 3], hipR: [0, 3],   // [앞으로 들기, 옆으로 벌리기]
     kneeL: 0, kneeR: 0,
-    shL: [0, 0], shR: [0, 0],     // [앞으로 들기, 옆으로 벌리기]
+    shL: [0, 7], shR: [0, 7],     // [앞으로 들기, 옆으로 벌리기]
     elbowL: 0, elbowR: 0,
     head: 0
   }, o || {});
@@ -223,7 +223,8 @@ export async function createAnim(container, opts) {
     root.rotation.x = p.root * D2R;
     root.rotation.y = (state.az + (p.yaw || 0)) * D2R;
     root.position.y = p.rootY - 0.95;
-    pelvis.rotation.x = -p.lean * D2R;
+    pelvis.rotation.x = 0;
+    abdomen.rotation.x = -p.lean * D2R;
     chest.rotation.x = p.lean * 0.18 * D2R;
     neck.rotation.x = p.head * D2R;
     armUL.rotation.set(-p.shL[0] * D2R, 0, -p.shL[1] * D2R);
