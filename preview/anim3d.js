@@ -286,9 +286,10 @@ export async function createAnim(container, opts) {
     const raw = state.playing ? ((now - state.t0) % cycle) / cycle : 0.5;
     const k = raw < 0.5 ? raw * 2 : (1 - raw) * 2;
     const e = k * k * (3 - 2 * k);
-    apply(lerpPose(P.a, P.b, e));
-    camera.position.set(0, P.rootY * 0.92 + 0.04, 3.5);
-    camera.lookAt(0, P.rootY * 0.84, 0);
+    const cur = lerpPose(P.a, P.b, e);
+    apply(cur);
+    camera.position.set(0, cur.rootY * 0.92 + 0.04, 3.5);
+    camera.lookAt(0, cur.rootY * 0.84, 0);
     const pulse = 0.55 + 0.45 * Math.sin(now / 280);
     state.muscles.forEach((name) => {
       if (!mat[name]) return;
