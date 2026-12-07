@@ -12,6 +12,27 @@
 
   var DAYS = ["월", "화", "수", "목", "금", "토", "일"];
 
+  /*@v070:app*/
+  /* 통증 감량 '임시 동결' 저장소 — 해제하면 원래 무게로 돌아갑니다(#017). */
+  var PAIN_HOLD_KEY = "fitplace.bodyscan.painhold.v1";
+  var RESTORE_KEY = "fitplace.bodyscan.restored";
+  /* 백업에 담는 기기 설정 키 — 새 기기 복원 시 프로필·체형·무게·교체까지 되살립니다(#093·#094). */
+  var BACKUP_KEYS = [
+    "fitplace.bodyscan.onboard.v2",
+    "fitplace.bodyscan.loads.v1",
+    "fitplace.bodyscan.swaps.v1",
+    "fitplace.bodyscan.bar",
+    "fitplace.bodyscan.body3d.muscle",
+    "fitplace.bodyscan.tune.v1",
+    "fitplace.bodyscan.gear.v1",
+    "fitplace.bodyscan.injury.v1",
+    "fitplace.bodyscan.superset.v1",
+    "fitplace.bodyscan.routines.v1",
+    "fitplace.bodyscan.endurance.v1",
+    "fitplace.bodyscan.scans.v1",
+    "fitplace.bodyscan.painhold.v1"
+  ];
+
   var S = {
     step: 1,
     gender: "male", height: 175, weight: 72, sport: "none", sports: [], sportMain: "none", sessions: 3,
@@ -44,6 +65,15 @@
 
   /* 저장된 사용자 무게(종목별) — 온보딩보다 오래 살아남습니다. */
   if (window.Weights && window.Weights.loadAll) S.loads = window.Weights.loadAll();
+  /*@v070:painboot 어제 통증으로 동결한 무게도 화면에 그대로 보이게 복원합니다. */
+  try {
+    var _ph = loadPainHold();
+    Object.keys(_ph).forEach(function (n) {
+      var h = _ph[n];
+      if (!h) return;
+      S.painBrake[n] = { site: h.site, kg: h.kg, prev: h.prev, base: h.base };
+    });
+  } catch (e) { /* 저장소가 없어도 화면은 동작 */ }
   if (window.Log) {
     try {
       var _sp = window.Log.getSplit();
@@ -169,6 +199,7 @@
     renderBodyStats();
     goTab(tab || (S.onbEdit ? "body" : "today"));
     S.onbEdit = false;
+    /*@v060:enter*/ if (window.V060 && window.V060.onEnterMain) { try { window.V060.onEnterMain(); } catch (e) { /* 무시 */ } }
     try { window.scrollTo({ top: 0, behavior: "auto" }); } catch (e) { window.scrollTo(0, 0); }
   }
 
@@ -184,8 +215,19 @@
     try { window.scrollTo({ top: 0, behavior: "auto" }); } catch (e) { window.scrollTo(0, 0); }
     if (name === "today") { renderToday(); updateRecordUI(); }
     if (name === "quest") { renderTitles(); renderRank(); }
-    if (name === "body") { renderBA(); renderBodyStats(); renderTimeline(false); }
-    if (name === "record") { renderAttendance(); renderVolumeCard(); }
+    if (name === "body") {
+      renderBA(); renderBodyStats(); renderTimeline(false);
+      /*@v040:mount*/
+      if (window.Body3D) { try { window.Body3D.mount($("body3dStage")); } catch (e) { /* 무시 */ } }
+    }
+    if (name === "record") {
+      renderAttendance(); renderVolumeCard();
+      /*@v040:endurance*/
+      if (window.Endurance) { try { window.Endurance.render(); } catch (e) { /* 무시 */ } }
+      /*@v050:charts*/
+      if (window.Charts) { try { window.Charts.render(); } catch (e) { /* 무시 */ } }
+      if (window.DataAdmin) { try { window.DataAdmin.refresh(); } catch (e) { /* 무시 */ } }
+    }
     if (name === "review") { renderStep6(); }
   }
 
@@ -294,7 +336,7 @@
     return S.record.actualMin == null ? S.sessionMin : S.record.actualMin;
   }
 
-  function applySessionMin(v, src, commit) {
+  function applySessionMin(v, src, commit, light) {
     var n = Math.round(Number(v));
     if (isNaN(n)) return;
     if (!commit && (n < 1 || n > 90)) return;
@@ -305,7 +347,8 @@
     syncTimeUI(src);
     if (!S.record.touched) S.record.actualMin = n;
     if (changed) S.record.saved = false;
-    if (S.appRendered && S.goal) {
+    /*@v070:light*/ /* 타이핑 중(light)에는 목록을 다시 만들지 않아 체크·포커스가 살아 있습니다. */
+    if (S.appRendered && S.goal && !light) {
       renderQuests();
       renderToday();
       renderTitles();
@@ -381,6 +424,8 @@
   function openGuide(name) {
     var ex = window.Exercises ? window.Exercises.find(name) : null;
     $("guideTitle").textContent = ex ? ex.name : String(name || "자세");
+    /*@v040:guide3d*/
+    var pat = "squat";
     var html = "";
     if (!ex) {
       html = '<div class="guide-meta"><span class="badge gray">사전에 없는 동작</span></div>' +
@@ -394,7 +439,8 @@
         '<div class="guide-line warn"><b>주의</b><span>무게보다 자세가 먼저입니다. 마지막 1~2회를 남기고 세트를 끝내세요.</span></div>';
     } else {
       var fig = (window.ExerciseFigs) ? window.ExerciseFigs.forExercise(ex) : "";
-      html = (fig ? '<div class="guide-fig">' + fig + '</div>' : "") +
+      pat = (window.ExerciseFigs && window.ExerciseFigs.patternOf) ? window.ExerciseFigs.patternOf(ex) : "squat";
+      html = '<div class="guide-3d" id="guide3d"></div>' + (fig ? '<div class="guide-fig">' + fig + '</div>' : "") +
         '<div class="guide-meta"><span class="badge">' + esc(ex.cat) + '</span><span class="badge gray">' + esc(window.Exercises.envText(ex)) + '</span></div>' +
         '<p class="guide-label">자세 3포인트</p>' +
         '<ol class="guide-cues">' + ex.cues.map(function (c) { return "<li>" + esc(c) + "</li>"; }).join("") + '</ol>' +
@@ -402,6 +448,8 @@
         '<div class="guide-line warn"><b>주의</b><span>' + esc(ex.caution) + '</span></div>';
     }
     $("guideBody").innerHTML = html;
+    /*@v040:guide3d-mount*/
+    if (window.Anim3D) { try { window.Anim3D.mount($("guide3d"), pat); } catch (e) { /* 2컷 그림 유지 */ } }
     var add = $("guideAdd");
     add.hidden = !ex;
     add.dataset.add = ex ? ex.name : "";
@@ -488,6 +536,14 @@
   }
 
   function saveRecord() {
+    /*@v070:zero*/
+    var zeroMin = actualMinutes();
+    var zeroSets = setsSummary().done + (window.Log ? Number(window.Log.summary().todaySets || 0) : 0);
+    if (!(zeroMin > 0) && zeroSets <= 0) {
+      updateRecordUI();
+      toast("0분은 출석으로 기록하지 않습니다 — 실제 운동 시간이나 세트를 먼저 남겨 주세요.");
+      return false;
+    }
     S.record.actualMin = actualMinutes();
     S.record.saved = true;
     updateRecordUI();
@@ -509,10 +565,10 @@
         st.key = S.splitKey || st.key;
         st.choice = S.splitChoice || st.choice;
         st.sessions = S.sessions;
-        var next = window.Splits.complete(st, new Date());
+        var next = window.Splits.complete(st, new Date(), splitSchedule());
         window.Log.setSplit(next);
         S.splitState = next;
-        S.splitToday = window.Splits.today(next, new Date());
+        S.splitToday = window.Splits.today(next, new Date(), splitSchedule());
       } else {
         syncSplit();
       }
@@ -566,6 +622,68 @@
     }
   }
 
+  /*@v070:backup*/
+  /*@v070:restore 복원 입력은 온보딩(새 기기)과 기록 탭에서 같은 함수를 씁니다. */
+  function bindRestoreInput(input) {
+    if (!input || input.dataset.v070bound === "1") return;
+    input.dataset.v070bound = "1";
+    input.addEventListener("change", function () { restoreFromFile(this.files && this.files[0], this); });
+  }
+
+  function restoreFromFile(f, input) {
+    if (!f) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      var r = window.Progress ? window.Progress.importText(reader.result) : { ok: false, reason: "저장소를 불러오지 못했습니다." };
+      var lr = null;
+      if (window.Log) {
+        try { var o = JSON.parse(reader.result); if (o && o.log) lr = window.Log.importData(o.log); } catch (e) { lr = null; }
+      }
+      if (!r.ok) { toast(r.reason || "불러오지 못했습니다."); if (input) input.value = ""; return; }
+      /*@v070:restore 프로필·체형·무게·교체 설정까지 되살리고 새 기기와 같은 상태로 다시 엽니다. */
+      var os = null;
+      try { os = JSON.parse(reader.result); } catch (e) { os = null; }
+      var sr = restoreSettings(os);
+      if (os && os.scans && window.V060) { try { window.V060.scans.importData(JSON.stringify(os.scans)); } catch (e2) { /* 무시 */ } }
+      var msg = "기록 " + r.days + "일" + (r.added ? " (+" + r.added + "일)" : "");
+      if (lr && lr.ok) msg += " · 세트 기록";
+      if (sr.restored) msg += " · 프로필·설정 " + sr.restored + "항목";
+      try { localStorage.setItem(RESTORE_KEY, JSON.stringify({ msg: msg })); } catch (e) { /* 무시 */ }
+      toast(msg + " — 화면을 새로 고칩니다.");
+      if (input) input.value = "";
+      setTimeout(function () { try { window.location.reload(); } catch (e) { /* 무시 */ } }, 800);
+    };
+    reader.onerror = function () { toast("파일을 읽지 못했습니다."); if (input) input.value = ""; };
+    reader.readAsText(f);
+  }
+
+  function collectSettings() {
+    var out = {};
+    BACKUP_KEYS.forEach(function (k) {
+      try { var v = localStorage.getItem(k); if (v != null) out[k] = v; } catch (e) { /* 무시 */ }
+    });
+    return out;
+  }
+
+  /* 새 기기 복원 — 비어 있는 설정 키만 채우고, 이미 있는 값은 덮어쓰지 않습니다. */
+  function restoreSettings(o) {
+    var src = (o && o.settings && typeof o.settings === "object") ? o.settings : null;
+    if (!src) {
+      src = {};
+      if (o && o.onboard) src["fitplace.bodyscan.onboard.v2"] = JSON.stringify(o.onboard);
+    }
+    var restored = 0, kept = 0;
+    Object.keys(src).forEach(function (k) {
+      if (BACKUP_KEYS.indexOf(k) < 0) return;
+      try {
+        if (localStorage.getItem(k) != null) { kept++; return; }
+        localStorage.setItem(k, String(src[k]));
+        restored++;
+      } catch (e) { /* 무시 */ }
+    });
+    return { restored: restored, kept: kept };
+  }
+
   function downloadBackup() {
     if (!window.Progress) { toast("저장소를 불러오지 못했습니다."); return; }
     try {
@@ -574,6 +692,15 @@
         try {
           var o = JSON.parse(txt);
           o.log = window.Log.exportData();
+          /*@v060:backup*/
+          if (window.Endurance) { try { o.endurance = window.Endurance.exportData(); } catch (e2) { /* 무시 */ } }
+          if (window.V060) { try { o.scans = window.V060.scans.exportData(); } catch (e2) { /* 무시 */ } }
+          /*@v070:backup 프로필·목표·체형 비율·무게 override·교체·바·기구 설정까지 담습니다. */
+          o.schema = 3;
+          o.appVersion = CFG.version;
+          o.exportedAt = new Date().toISOString();
+          o.settings = collectSettings();
+          o.settingKeys = BACKUP_KEYS.slice();
           txt = JSON.stringify(o, null, 2);
         } catch (e) { /* v1만 담아도 백업은 진행 */ }
       }
@@ -590,6 +717,127 @@
     } catch (e) {
       toast("백업 파일을 만들지 못했습니다.");
     }
+  }
+
+
+  /* ================= v0.4.0 · 운동 교체(기구 점유 대응) ================= */
+  /*@v040:swap*/
+  var SWAP_KEY = "fitplace.bodyscan.swaps.v1";
+  var swapSource = null;
+
+  function loadSwaps() {
+    try {
+      var d = JSON.parse(localStorage.getItem(SWAP_KEY) || "{}");
+      return (d && typeof d === "object") ? d : {};
+    } catch (e) { return {}; }
+  }
+  function saveSwaps(map) {
+    try { localStorage.setItem(SWAP_KEY, JSON.stringify(map || {})); } catch (e) { /* 저장 실패 무시 */ }
+  }
+
+  /* 같은 동작 패턴 → 같은 부위 → 같은 환경 순으로 대체 후보를 고릅니다.
+     (기구 점유 시 "지금 자리에서 바로 할 수 있는" 운동을 우선) */
+  function swapAlternatives(name, env) {
+    var E = window.Exercises;
+    if (!E) return [];
+    var F = window.ExerciseFigs;
+    var ex = E.find(name);
+    var pat = (F && ex) ? F.patternOf(ex) : "";
+    var pool = E.list().filter(function (x) {
+      if (!x || x.name === name) return false;
+      if (/웜업|쿨다운|정리|메인 리프트/.test(x.name)) return false;
+      if (env && x.env && x.env.length && x.env.indexOf(env) < 0) return false;
+      return true;
+    });
+    var byPat = (F && pat) ? pool.filter(function (x) { return F.patternOf(x) === pat; }) : [];
+    var byCat = ex ? pool.filter(function (x) { return x.cat === ex.cat; }) : [];
+    var out = byPat.length >= 2 ? byPat : (byCat.length >= 2 ? byCat : pool);
+    var rank = { dumbbell: 0, machine: 1, bodyweight: 2, barbell: 3 };
+    out.sort(function (a, b) {
+      var ka = window.Weights ? window.Weights.classify(a.name, env).kind : "";
+      var kb = window.Weights ? window.Weights.classify(b.name, env).kind : "";
+      return (rank[ka] == null ? 4 : rank[ka]) - (rank[kb] == null ? 4 : rank[kb]);
+    });
+    return out.slice(0, 8);
+  }
+
+  /* 퀘스트 생성 결과에 저장된 교체를 적용 — 오늘·이후 같은 자리에서 유지 */
+  function applySwaps(q) {
+    var map = loadSwaps();
+    if (!map || !q || !q.daily) return q;
+    var used = false;
+    q.daily.forEach(function (g) {
+      (g.items || []).forEach(function (d) {
+        var alt = map[d.name];
+        if (!alt || alt === d.name) return;
+        d.swappedFrom = d.name;
+        d.name = alt;
+        used = true;
+        if (window.Weights) {
+          try {
+            var ld = window.Weights.plan(alt, d.env || "gym", profile(), S.level, (S.loads || {})[alt]);
+            d.load = (ld && ld.kind && ld.kind !== "bodyweight") ? ld : null;
+          } catch (e) { /* 무게 계산 실패해도 교체는 유지 */ }
+        }
+      });
+    });
+    return used ? q : q;
+  }
+
+  function openSwap(name) {
+    swapSource = name;
+    var li = null;
+    qsa("#dailyList [data-item]").forEach(function (x) { if (!li && x.dataset.wtName === name) li = x; });
+    var env = li ? (li.dataset.wtEnv || "gym") : "gym";
+    var alts = swapAlternatives(name, env);
+    var map = loadSwaps();
+    if (!alts.length) { toast("같은 부위에서 바꿀 운동을 찾지 못했어요. 운동 사전에서 다른 부위로 골라 보세요."); return; }
+    var KIND = { barbell: "바벨", dumbbell: "덤벨", machine: "머신·케이블", bodyweight: "맨몸" };
+    var html = '<p class="small">기구가 사용 중이거나 자리가 불편할 때 같은 부위를 자극하는 운동으로 바꿉니다. 오늘부터 이 자리에서 계속 이 운동으로 기록됩니다.</p>' +
+      '<div class="swap-list">' + alts.map(function (x) {
+        var ld = null;
+        try { ld = window.Weights.plan(x.name, env, profile(), S.level, (S.loads || {})[x.name]); } catch (e) { ld = null; }
+        var kind = (ld && ld.kind) ? ld.kind : "bodyweight";
+        return '<button type="button" class="swap-item" data-swap-to="' + esc(x.name) + '">' +
+          '<b>' + esc(x.name) + '</b>' +
+          '<span class="swap-meta"><span>' + esc(x.cat) + '</span><span>' + (KIND[kind] || "맨몸") + '</span>' +
+          ((ld && ld.kg) ? '<span>' + esc(window.Weights.kgText(ld, ld.kg)) + '</span>' : '') + '</span>' +
+          '<small>' + esc((x.cues || []).slice(0, 2).join(" · ")) + '</small></button>';
+      }).join("") + '</div>';
+    if (map[name]) {
+      html += '<button type="button" class="btn btn-outline btn-sm" data-swap-reset="' + esc(name) + '" style="margin-top:12px">원래 운동으로 되돌리기 (지금: ' + esc(map[name]) + ')</button>';
+    }
+    openSheet("다른 운동으로 교체", html);
+  }
+
+  function bindSwapUI() {
+    if (S.boundSwap) return;
+    S.boundSwap = true;
+    document.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-swap]");
+      if (b) { e.preventDefault(); e.stopPropagation(); openSwap(b.dataset.swap); return; }
+      var to = e.target.closest("[data-swap-to]");
+      if (to) {
+        var map = loadSwaps();
+        map[swapSource] = to.dataset.swapTo;
+        saveSwaps(map);
+        closeSheet();
+        renderQuests(true);
+        if (S.tab === "today") renderToday();
+        toast(swapSource + " → " + to.dataset.swapTo + " 로 교체했습니다.");
+        return;
+      }
+      var rs = e.target.closest("[data-swap-reset]");
+      if (rs) {
+        var m2 = loadSwaps();
+        delete m2[rs.dataset.swapReset];
+        saveSwaps(m2);
+        closeSheet();
+        renderQuests(true);
+        if (S.tab === "today") renderToday();
+        toast("원래 운동으로 되돌렸습니다.");
+      }
+    });
   }
 
   /* ---------- 휴식 타이머 ---------- */
@@ -711,7 +959,17 @@
       b.className = "badge " + (S.record.saved ? "ok" : "gray");
     }
     var btn = $("btnSaveRecord");
-    if (btn) btn.textContent = S.record.saved ? "저장됨 ✓ 다시 저장" : "오늘 기록 저장";
+    /*@v070:zero 0분·0세트는 출석이 아닙니다 — 버튼을 잠그고 이유를 보여 줍니다. */
+    var zeroBlock = !(a > 0) && !setsSummary().done && !(window.Log ? Number(window.Log.summary().todaySets || 0) : 0);
+    if (btn) {
+      btn.textContent = S.record.saved ? "저장됨 ✓ 다시 저장" : "오늘 기록 저장";
+      btn.disabled = zeroBlock;
+      btn.title = zeroBlock ? "실제 0분·세트 0개는 출석으로 기록되지 않습니다" : "";
+    }
+    if (zeroBlock && box) {
+      box.className = "notice warn";
+      box.innerHTML = '<span aria-hidden="true">🛑</span><span>실제 <b>0분</b>·세트 0개는 출석으로 기록되지 않습니다 — 실제 시간을 넣거나 세트를 1개 이상 체크해 주세요.</span>';
+    }
     updateSetSummary();
     renderAttendance();
     renderFbEffect();
@@ -898,7 +1156,7 @@
 
     [["timeRange", "range"], ["timeNum", "num"]].forEach(function (pair) {
       var id = pair[0], src = pair[1];
-      $(id).addEventListener("input", function () { applySessionMin(this.value, src, false); });
+      $(id).addEventListener("input", function () { applySessionMin(this.value, src, false, true); });
       $(id).addEventListener("change", function () { applySessionMin(this.value, src, true); });
       $(id).addEventListener("blur", function () { applySessionMin(this.value, src, true); });
     });
@@ -1121,6 +1379,9 @@
       try { $("shapePick").scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) { /* noop */ }
       toast("먼저 지금 내 모습과 비슷한 그림을 하나 골라 주세요.");
     });
+
+    /*@v070:cancel 분석 중 언제든 취소할 수 있게 합니다(무한 대기 방지). */
+    if ($("btnScanCancel")) $("btnScanCancel").addEventListener("click", function () { cancelScan(""); });
   }
 
   function onEnterStep2() {
@@ -1159,14 +1420,63 @@
     refreshCTA();
   }
 
+  /*@v070:scan*/
+  /* 진행 표시가 stallMs 동안 멈추면 안내하고, timeoutMs를 넘으면 자동으로 멈춥니다. */
+  function scanTouch() { S.scanTouchedAt = Date.now(); }
+
+  function stopScanWatch() {
+    if (S.scanWatch) { clearInterval(S.scanWatch); S.scanWatch = null; }
+  }
+
+  function startScanWatch(token) {
+    stopScanWatch();
+    scanTouch();
+    S.scanStartedAt = Date.now();
+    var stallMs = Number(CFG.analysis && CFG.analysis.stallMs) || 20000;
+    var limitMs = Number(CFG.analysis && CFG.analysis.timeoutMs) || 120000;
+    S.scanWatch = setInterval(function () {
+      if (token !== S.scanToken || !S.scanBusy) { stopScanWatch(); return; }
+      var now = Date.now();
+      if (!S.scanStalled && now - (S.scanTouchedAt || now) >= stallMs) {
+        S.scanStalled = true;
+        if ($("scanStall")) $("scanStall").hidden = false;
+        if ($("scanStallText")) $("scanStallText").textContent = "응답이 " + Math.round(stallMs / 1000) + "초 넘게 없습니다. 분석이 멈춘 상태일 수 있습니다 — [분석 취소]로 멈추고 다시 시도해 주세요.";
+      }
+      if (now - S.scanStartedAt >= limitMs) cancelScan("분석이 " + Math.round(limitMs / 1000) + "초를 넘어 자동으로 멈췄습니다. 다시 시도해 주세요.");
+    }, 800);
+  }
+
+  function cancelScan(reason) {
+    S.scanCancelled = true;
+    S.scanToken = (S.scanToken || 0) + 1;
+    S.scanBusy = false;
+    S.scanRun = false;
+    S.scanStalled = false;
+    stopScanWatch();
+    if ($("btnScanCancel")) $("btnScanCancel").hidden = true;
+    if ($("scanStall")) $("scanStall").hidden = true;
+    setScanProgress(0, "분석을 취소했습니다", "다시 시도하거나 '지금 내 체형' 그림으로 진행할 수 있습니다.");
+    goOnb(2);
+    toast(reason || "분석을 취소했습니다. 다시 시작할 수 있습니다.");
+  }
+
   function runScan(mode) {
     S.scanRun = true;
+    S.scanCancelled = false;
+    S.scanStalled = false;
+    S.scanToken = (S.scanToken || 0) + 1;
+    var token = S.scanToken;
     resetScanUI();
+    if ($("btnScanCancel")) $("btnScanCancel").hidden = false;
+    if ($("scanStall")) $("scanStall").hidden = true;
+    startScanWatch(token);
     var p = profile();
 
     if (mode === "demo") {
       var t0 = Date.now();
       var iv = setInterval(function () {
+        if (token !== S.scanToken) { clearInterval(iv); return; }
+        scanTouch();
         var k = clamp((Date.now() - t0) / 1100, 0, 1);
         var pct = 8 + k * 88;
         var title = pct < 30 ? "샘플 프레임 준비" : pct < 60 ? "포즈·각도 예시 계산" : pct < 90 ? "5각도 선별" : "비율 정리";
@@ -1174,6 +1484,7 @@
       }, 90);
       setTimeout(function () {
         clearInterval(iv);
+        if (token !== S.scanToken) return;
         setScanProgress(100, "분석 완료", "샘플 결과입니다.");
         finishScan(window.Analysis.demo(p));
       }, 1200);
@@ -1182,12 +1493,15 @@
 
     var isVideo = mode === "video";
     var hooks = {
-      onStage: function (name) { setScanProgress(12, "포즈 엔진 준비", name + " 중…"); },
+      onStage: function (name) { scanTouch(); setScanProgress(12, "포즈 엔진 준비", name + " 중…"); },
       onFrame: function (frac, count) {
+        scanTouch();
         var pct = 26 + frac * 58;
         setScanProgress(pct, count ? "프레임 " + count + "개 분석" : "프레임 분석",
           isVideo ? "영상에서 5각도를 찾는 중입니다." : "사진에서 각도를 찾는 중입니다.");
-      }
+      },
+      /*@v070:abort 취소를 누르면 분석 루프가 다음 프레임에서 멈춥니다. */
+      cancelled: function () { return !!S.scanCancelled || token !== S.scanToken; }
     };
 
     var runner = isVideo
@@ -1195,9 +1509,11 @@
       : window.Analysis.analyzeImages(S.files, hooks);
 
     runner.then(function (res) {
+      if (token !== S.scanToken) return;
       setScanProgress(100, "5각도 선별 완료", "비율과 신뢰도를 정리했습니다.");
       finishScan(res);
     }).catch(function (err) {
+      if (token !== S.scanToken || (err && err.message === "aborted")) return;
       var fb = window.Analysis.fallback(p, (err && err.message) || "unknown");
       $("engineNotice").hidden = false;
       $("engineNoticeText").textContent = "엔진을 불러오지 못했습니다(" + ((err && err.message) || "unknown") + "). 화면 체험용 간이 추정으로 진행합니다.";
@@ -1208,6 +1524,10 @@
   }
 
   function finishScan(res, failed) {
+    if (S.scanCancelled) return;
+    stopScanWatch();
+    if ($("btnScanCancel")) $("btnScanCancel").hidden = true;
+    if ($("scanStall")) $("scanStall").hidden = true;
     S.scan = res;
     S.scanBusy = false;
     S.rec = null; S.goal = null;
@@ -1215,6 +1535,7 @@
     renderFrames(res);
     renderGate(res, failed);
     refreshCTA();
+    /*@v060:scan*/ if (window.V060 && window.V060.onScan) { try { window.V060.onScan(S.scan, failed); } catch (e) { /* 안내 카드는 없어도 화면은 동작 */ } }
   }
 
   function renderFrames(res) {
@@ -1993,6 +2314,13 @@
     return { key: choice === "auto" ? rec.key : choice, rec: rec, choice: choice };
   }
 
+  /*@v070:sched 사용자가 실제로 운동하는 요일(분>0) — 고정/유동 모두 같은 저장 구조입니다. */
+  function splitSchedule() {
+    var days = [];
+    DAYS.forEach(function (d, i) { if (Number(S.schedule[d] || 0) > 0) days.push(i); });
+    return { days: days, mode: S.scheduleMode, force: !!S.pullToday };
+  }
+
   function syncSplit(date) {
     var c = splitConfig();
     if (!c || !window.Log) return null;
@@ -2003,7 +2331,7 @@
     st.sessions = S.sessions;
     if (changed) window.Log.setSplit(st);
     S.splitKey = st.key;
-    S.splitToday = window.Splits.today(st, date || new Date());
+    S.splitToday = window.Splits.today(st, date || new Date(), splitSchedule());
     S.splitState = st;
     return S.splitToday;
   }
@@ -2030,7 +2358,9 @@
     if ($("splitNext")) $("splitNext").textContent = (t.rest ? "다음 훈련: Day " : t.doneToday ? "오늘 완료 · 다음 훈련: Day " : "다음: Day ") + t.next.dayNo + " · " + t.next.label;
     if ($("splitRecovery")) {
       $("splitRecovery").hidden = !t.note || !!t.doneToday;
-      $("splitRecovery").textContent = t.note || "";
+      /*@v070:pull 계획상 쉼인 날에도 원하면 오늘 Day를 당겨서 할 수 있습니다. */
+      $("splitRecovery").innerHTML = esc(t.note || "") +
+        (t.rest && t.pullable ? ' <button type="button" class="pr-apply" data-split-pull="1">오늘 당기기</button>' : "");
     }
   }
 
@@ -2171,7 +2501,7 @@
     var sites = painSitesOf(d.name);
     var p = S.painBrake[d.name] || (sites.length ? { site: sites[0], kg: 0, alt: RECOVERY[sites[0]] } : null);
     var html = '<div class="pain-row">' +
-      '<button type="button" class="pain-btn" data-pain-open="1" aria-expanded="false">⚠ 통증이 왼어요</button>' +
+      '<button type="button" class="pain-btn" data-pain-open="1" aria-expanded="false">⚠ 통증이 왔어요</button>' +
       '<div class="pain-sites" hidden>' +
         ['shoulder', 'knee', 'waist'].map(function (s) { return '<button type="button" class="chip mini" data-pain-site="' + s + '">' + SITE_LABEL[s] + '</button>'; }).join("") +
       '</div></div>';
@@ -2305,6 +2635,10 @@
     var label = TIME_LABEL[idx];
     var now = { shoulderFrac: m.shoulderFrac, waistFrac: m.waistFrac, hipFrac: m.hipFrac, legRatio: m.legRatio, cva: m.cva };
     var goal = paramsAt(weeks);
+    /*@v060:tune*/ if (window.V060 && window.V060.mergeParams) {
+      try { window.V060.mergeParams(now); window.V060.mergeParams(goal); } catch (e) { /* 보정값이 없어도 동작 */ }
+    }
+    now.bmi = bmi(); goal.bmi = bmi();
     window.Avatar.render($("baGhost"), now, null, { ghost: true });
     window.Avatar.render($("baGoal"), goal, S.faceURL);
     window.Avatar.render($("baSideNow"), now, null, { ghost: true });
@@ -2346,6 +2680,14 @@
         ? "회색 점선이 지금, 진한 그림이 " + label + " 후입니다. 가로 점선·음영·화살표는 같은 높이에서 달라진 폭과 방향을 표시합니다."
         : "왼쪽이 지금, 오른쪽이 " + label + " 후입니다.") +
         ' <span class="ba-key"><i class="k-down"></i>감소 <i class="k-up"></i>증가 <i class="k-done"></i>목표 도달</span>';
+    }
+
+    /*@v040:body3d*/
+    if (window.Body3D && S.tab === "body") {
+      try {
+        window.Body3D.setGender(S.gender);
+        /*@v060:body3d*/ window.Body3D.setCompare(now, goal);
+      } catch (e) { /* 3D가 없어도 2D는 동작 */ }
     }
   }
 
@@ -2531,7 +2873,7 @@
       });
       [["timeRange5", "range5"], ["timeNum5", "num5"]].forEach(function (pair) {
         var id = pair[0], src = pair[1];
-        $(id).addEventListener("input", function () { applySessionMin(this.value, src, false); });
+        $(id).addEventListener("input", function () { applySessionMin(this.value, src, false, true); });
         $(id).addEventListener("change", function () { applySessionMin(this.value, src, true); });
         $(id).addEventListener("blur", function () { applySessionMin(this.value, src, true); });
       });
@@ -2590,41 +2932,22 @@
           toast("분할 방식 — " + (S.splitToday ? S.splitToday.splitName + " · 오늘 Day " + S.splitToday.dayNo + " " + (S.splitToday.rest ? "회복일" : S.splitToday.label) : "변경했습니다"));
         });
       }
+      /*@v070:pull 계획상 쉼인 날 '오늘 당기기' */
+      if ($("splitCardToday")) $("splitCardToday").addEventListener("click", function (e) {
+        if (!e.target.closest("[data-split-pull]")) return;
+        e.preventDefault();
+        e.stopPropagation();
+        S.pullToday = true;
+        S.splitToday = null;
+        syncSplit();
+        renderSplitCard();
+        renderQuests();
+        renderToday();
+        toast("오늘 " + (S.splitToday && !S.splitToday.rest ? "Day " + S.splitToday.dayNo + " · " + S.splitToday.label : "훈련") + "을 당겨서 시작합니다.");
+      });
       $("btnBackup").addEventListener("click", downloadBackup);
       $("btnRestore").addEventListener("click", function () { $("restoreFile").click(); });
-      $("restoreFile").addEventListener("change", function () {
-        var f = this.files && this.files[0];
-        if (!f) return;
-        var input = this;
-        var reader = new FileReader();
-        reader.onload = function () {
-          var r = window.Progress ? window.Progress.importText(reader.result) : { ok: false, reason: "저장소를 불러오지 못했습니다." };
-          var lr = null;
-          if (window.Log) {
-            try {
-              var o = JSON.parse(reader.result);
-              if (o && o.log) lr = window.Log.importData(o.log);
-            } catch (e) { lr = null; }
-          }
-          if (r.ok) {
-            var msg = "기록 " + r.days + "일을 불러왔어요" + (r.added ? " (+" + r.added + "일 추가)" : "");
-            if (lr && lr.ok && !r.days) msg = "세트 기록을 복원했어요";
-            else if (lr && lr.ok) msg += " · 세트 기록도 복원";
-            toast(msg);
-            renderAttendance();
-            renderVolumeCard();
-            renderVolumeLine();
-            renderSplitCard();
-            renderQuests(true);
-            renderTitles();
-          } else {
-            toast(r.reason || "불러오지 못했습니다.");
-          }
-          input.value = "";
-        };
-        reader.onerror = function () { toast("파일을 읽지 못했습니다."); input.value = ""; };
-        reader.readAsText(f);
-      });
+      $("restoreFile").addEventListener("change", function () { restoreFromFile(this.files && this.files[0], this); });
     }
     $("selFreq").value = String(S.effort.freq);
     $("selDiet").value = String(S.effort.diet);
@@ -2854,6 +3177,18 @@
     }
   }
 
+  /*@v070:pain 통증 동결 저장소 — 영구 무게 변경과 분리합니다. */
+  function loadPainHold() {
+    try {
+      var d = JSON.parse(localStorage.getItem(PAIN_HOLD_KEY) || "{}");
+      return (d && typeof d === "object") ? d : {};
+    } catch (e) { return {}; }
+  }
+
+  function savePainHold(map) {
+    try { localStorage.setItem(PAIN_HOLD_KEY, JSON.stringify(map || {})); } catch (e) { /* 무시 */ }
+  }
+
   function applyPainBrake(li, site) {
     if (!li || !li.dataset.ex) return;
     var name = li.dataset.ex;
@@ -2861,17 +3196,39 @@
     var kind = li.dataset.wtKind || "machine";
     var alt = RECOVERY[site] || RECOVERY.shoulder;
     var newKg = base > 0 ? Math.max(window.Weights.minOf(kind), Math.round(base * 0.75 * 2) / 2) : 0;
+    /*@v070:pain 감량 전 무게를 남겨 두었다가 해제할 때 그대로 되돌립니다. */
+    var hold = loadPainHold();
+    var prevKg = (hold[name] && hold[name].prev !== undefined) ? hold[name].prev : ((S.loads && S.loads[name] != null) ? S.loads[name] : null);
     if (base > 0) {
       window.Weights.setOverride(name, newKg);
       S.loads = window.Weights.loadAll();
     }
-    S.painBrake[name] = { site: site, kg: newKg, alt: alt };
+    hold[name] = { site: site, kg: newKg, prev: prevKg, base: base, at: new Date().toISOString() };
+    savePainHold(hold);
+    S.painBrake[name] = { site: site, kg: newKg, alt: alt, prev: prevKg, base: base };
     if (window.Log) window.Log.setPain(name, site);
     if (S.painFinish.indexOf(site) < 0) S.painFinish.push(site);
     renderQuests(true);
     renderToday();
     renderFbEffect();
     toast(SITE_LABEL[site] + " 통증 — " + name + (newKg > 0 ? " 무게를 25% 낮춰 " + window.Weights.fmtNum(newKg) + "kg로 동결" : " 동결") + " · 회복 동작 " + alt.name);
+  }
+
+  /*@v070:painrestore 통증 해제 — 동결 전 무게로 복구합니다(#017). */
+  function clearPainBrake(li) {
+    if (!li || !li.dataset.ex) return null;
+    var name = li.dataset.ex;
+    var hold = loadPainHold();
+    var h = hold[name] || S.painBrake[name] || null;
+    if (h && window.Weights) {
+      if (h.prev == null || !isFinite(Number(h.prev))) window.Weights.clearOverride(name);
+      else window.Weights.setOverride(name, Number(h.prev));
+      S.loads = window.Weights.loadAll();
+    }
+    if (hold[name]) { delete hold[name]; savePainHold(hold); }
+    delete S.painBrake[name];
+    if (window.Log) window.Log.clearPain(name);
+    return h;
   }
 
   function bindSetLogUI() {
@@ -2949,11 +3306,13 @@
       if (pc) {
         e.preventDefault(); e.stopPropagation();
         var li3 = pc.closest("[data-item]");
-        if (li3 && li3.dataset.ex) delete S.painBrake[li3.dataset.ex];
-        if (window.Log && li3) window.Log.clearPain(li3.dataset.ex);
+        var h3 = clearPainBrake(li3);
         renderQuests(true);
         renderToday();
-        toast("통증 표시를 해제했습니다. 통증이 계속되면 그 부위 운동은 멈추고 의료기관 상담을 권합니다.");
+        renderFbEffect();
+        toast(h3 && h3.prev != null
+          ? "통증 표시를 해제하고 무게를 원래 " + window.Weights.fmtNum(h3.prev) + "kg로 되돌렸습니다."
+          : "통증 표시를 해제했습니다. 통증이 계속되면 그 부위 운동은 멈추고 의료기관 상담을 권합니다.");
         return;
       }
     });
@@ -2969,6 +3328,20 @@
       var row = inp.closest(".sl-row");
       saveSetLog(li, row ? Number(row.dataset.sl) : 0, null);
       updateSetPreview(li);
+    });
+    /*@v070:bwinput 맨몸 항목의 횟수·추가 무게를 바꾸면 이미 기록한 세트에도 반영합니다. */
+    list.addEventListener("change", function (e) {
+      var inp = e.target.closest("[data-bw-reps], [data-bw-kg]");
+      if (!inp) return;
+      var li = inp.closest("[data-item]");
+      if (!li || li.dataset.bw !== "1") return;
+      var n = Math.min(Number(S.setMap[li.dataset.item] || 0), Number(S.setTotals[li.dataset.item] || 0));
+      for (var i = 0; i < n; i++) logBwSet(li, i, true);
+      var ds = (window.Log ? window.Log.setsFor(li.dataset.ex) : []).filter(function (x) { return x && x.done && Number(x.reps) > 0; });
+      var vol = li.querySelector("[data-vol]");
+      if (vol) vol.textContent = ds.length ? "볼륨 " + fmtNum(window.Log.volume(ds)) + "kg (체중 포함)" : "세트 번호를 누르면 기록됩니다";
+      renderVolumeLine();
+      updateRecordUI();
     });
   }
 
@@ -2992,6 +3365,9 @@
       }
       return o;
     })());
+    /*@v040:swapapply*/
+    q = applySwaps(q);
+    /*@v060:gear*/ if (window.V060 && window.V060.filterGear) { try { q = window.V060.filterGear(q); } catch (e) { /* 기구 필터 실패는 무시 */ } }
     S.plan = q.plan;
     S.todayQ = q;
     var mainGroup = q.daily.filter(function (g) { return g.key === "main"; })[0];
@@ -3012,8 +3388,20 @@
     var planSig = q.plan.target + "|" + (S.customMain || []).map(function (it) { return it.name; }).join(",") +
       "|" + S.filterSport + "|" + S.condition + "|" + (S.boost ? "b" : "") + "|" + S.joints.join(",") + "|" + (S.homeOnly ? "h" : "") +
       "|" + (S.splitToday && !S.splitToday.rest ? S.splitToday.key + S.splitToday.dayNo : "rest");
+    /*@v070:keep*/ /* 계획이 바뀌어도 체크한 세트는 '종목 이름' 기준으로 옮겨 살립니다(#012). */
+    var keyNames = {};
+    (S.customMain || []).forEach(function (it, i) { keyNames["main" + i] = it.name; });
+    S.prevKeyNames = S.keyNames || {};
+    S.keyNames = keyNames;
     if (S.setSig && S.setSig !== planSig) {
-      Object.keys(S.setMap).forEach(function (k) { if (k.indexOf("main") === 0) delete S.setMap[k]; });
+      var keepByName = {};
+      Object.keys(S.setMap).forEach(function (k) {
+        if (k.indexOf("main") !== 0) return;
+        var nm = S.prevKeyNames[k];
+        if (nm && keepByName[nm] == null) keepByName[nm] = S.setMap[k];
+        delete S.setMap[k];
+      });
+      S.keepByName = keepByName;
       if (window.Progress) window.Progress.saveSets(S.setMap);
     }
     S.setSig = planSig;
@@ -3035,6 +3423,8 @@
         '<ul class="daily">' + g.items.map(function (d, i) {
           var key = g.key + i;
           var guide = '<button type="button" class="ex-info" data-guide="' + esc(d.name) + '" aria-label="' + esc(d.name) + ' 자세 보기" title="자세 보기">?</button>';
+          /*@v040:swapbtn*/
+          var swapBtn = '<button type="button" class="ex-swap" data-swap="' + esc(d.name) + '" aria-label="' + esc(d.name) + ' 다른 운동으로 교체">교체</button>';
           var safeTag = d.safe ? ' <span class="badge warn" style="font-weight:700">교체</span>' : "";
           /* 웜업 체크리스트는 운동 ? 버튼 없이 무게 숫자만 또렷하게 보여 줍니다. */
           if (d.warm) {
@@ -3054,10 +3444,14 @@
           var restBtns = '<span class="set-rest"><button type="button" class="rest-mini" data-rest="' + restSec[0] + '">⏱ ' + restSec[0] + '초</button>' +
             '<button type="button" class="rest-mini" data-rest="' + restSec[1] + '">' + restSec[1] + '초</button></span>';
           var prev = (window.Log && load) ? window.Log.prevExercise(d.name) : null;
-          var logged = (window.Log && load) ? loggedFor(d.name) : [];
+          var logged = window.Log ? loggedFor(d.name) : [];
           var doneSets = logged.filter(function (x) { return x && x.done && Number(x.reps) > 0; });
-          if (load) done = Math.max(done, Math.min(doneSets.length, total));
+          if (!done && S.keepByName && S.keepByName[d.name]) done = Math.min(S.keepByName[d.name], total);
+          if (doneSets.length) done = Math.max(done, Math.min(doneSets.length, total));
           S.setMap[key] = done;
+          var bwReps = (doneSets[0] && Number(doneSets[0].reps) > 0) ? Number(doneSets[0].reps) : (repTarget(d.detail) || 10);
+          var bwKg = doneSets.length ? Number(doneSets[0].kg || 0) : (Number(S.bwExtra && S.bwExtra[d.name]) || 0);
+          var bwVol = (doneSets.length && window.Log) ? "볼륨 " + fmtNum(window.Log.volume(doneSets)) + "kg (체중 포함)" : "세트 번호를 누르면 기록됩니다";
           var pips = "";
           for (var si = 1; si <= total; si++) {
             pips += '<button type="button" class="set-pip' + (si <= done ? " on" : "") + '" data-item="' + key + '" data-set="' + si + '" aria-pressed="' + (si <= done ? "true" : "false") + '" aria-label="' + esc(d.name) + " " + si + '세트 완료">' + si + '</button>';
@@ -3069,8 +3463,8 @@
             var volTxt = doneSets.length
               ? "볼륨 " + fmtNum(window.Log.volume(doneSets)) + "kg · 1RM " + window.Weights.fmtNum(window.Log.bestE1rm(doneSets)) + "kg"
               : "세트 번호를 누르면 저장됩니다";
-            return '<li class="' + liCls + '" data-item="' + key + '" data-main="1" data-ex="' + esc(d.name) + '" data-sets="' + total + '" data-reps="' + repTarget(d.detail) + '"' + wtAttrs + '>' +
-              '<div class="q-top"><b>' + d.name + safeTag + '</b>' + guide + '</div>' +
+            return '<li class="' + liCls + '" data-item="' + key + '" data-main="1" data-site="' + esc(d.site || "") + '" data-ex="' + esc(d.name) + '" data-sets="' + total + '" data-reps="' + repTarget(d.detail) + '"' + wtAttrs + '>' +
+              '<div class="q-top"><b>' + d.name + safeTag + '</b>' + guide + swapBtn + '</div>' +
               '<small>' + d.detail + '</small>' +
               progressionLine(d, load, prev) +
               weightRow(d, load) +
@@ -3080,8 +3474,22 @@
               '<div class="set-row">' + restBtns + '</div>' +
               '</li>';
           }
-          return '<li class="' + liCls + '" data-item="' + key + '" data-main="1"' + wtAttrs + '>' +
-            '<div class="q-top"><b>' + d.name + safeTag + '</b>' + guide + '</div>' +
+          /*@v070:bwitem 맨몸도 횟수·추가 무게를 남겨 볼륨·차트·증량 제안이 0이 되지 않게 합니다(#011). */
+          if (!load) return '<li class="' + liCls + '" data-item="' + key + '" data-main="1" data-site="' + esc(d.site || "") + '" data-ex="' + esc(d.name) + '" data-bw="1" data-sets="' + total + '" data-reps="' + bwReps + '">' +
+            '<div class="q-top"><b>' + d.name + safeTag + '</b>' + guide + swapBtn + '</div>' +
+            '<small>' + d.detail + '</small>' +
+            '<div class="set-row">' +
+            '<div class="set-pips" role="group" aria-label="' + esc(d.name) + ' 세트 완료">' + pips + '</div>' +
+            '<span class="set-count">' + done + "/" + total + '</span>' + restBtns +
+            '</div>' +
+            '<div class="bw-row">' +
+            '<label class="bw-cell">횟수 <input type="number" inputmode="numeric" min="1" max="99" step="1" value="' + bwReps + '" data-bw-reps="1" aria-label="' + esc(d.name) + ' 세트당 횟수"></label>' +
+            '<label class="bw-cell">추가 무게 <input type="number" inputmode="decimal" min="0" max="60" step="0.5" value="' + kgNum(bwKg) + '" data-bw-kg="1" aria-label="' + esc(d.name) + ' 추가 무게(kg)"><span>kg</span></label>' +
+            '</div>' +
+            '<div class="set-meta"><span data-vol="1">' + bwVol + '</span></div>' +
+            painRowHTML(d) + '</li>';
+          /*@v060:site*/ return '<li class="' + liCls + '" data-item="' + key + '" data-main="1" data-site="' + esc(d.site || "") + '" data-ex="' + esc(d.name) + '"' + wtAttrs + '>' +
+            '<div class="q-top"><b>' + d.name + safeTag + '</b>' + guide + swapBtn + '</div>' +
             '<small>' + d.detail + '</small>' +
             weightRow(d, load) +
             '<div class="set-row">' +
@@ -3090,6 +3498,9 @@
             '</div>' + painRowHTML(d) + '</li>';
         }).join('') + '</ul></div>';
     }).join("");
+
+    /*@v070:keep 한 번 옮겨 담은 값은 화면에 반영됐으니 비웁니다(해제한 체크가 되살아나지 않게). */
+    S.keepByName = null;
 
     var boxes = qsa("#dailyList input[type=checkbox]");
     boxes.forEach(function (cb) {
@@ -3159,6 +3570,33 @@
     return 3;
   }
 
+  /*@v070:bw*/
+  /* 맨몸 항목의 횟수·추가 무게를 읽습니다. */
+  function bwInputs(li) {
+    var r = li ? li.querySelector("[data-bw-reps]") : null;
+    var k = li ? li.querySelector("[data-bw-kg]") : null;
+    return {
+      reps: r ? clamp(Math.round(Number(r.value) || 0), 1, 99) : 10,
+      kg: k ? Math.max(0, Number(k.value) || 0) : 0
+    };
+  }
+
+  /* 맨몸 세트 1개를 Log에 남깁니다 — 볼륨은 (체중 + 추가 무게) × 횟수. */
+  function logBwSet(li, idx, done) {
+    if (!window.Log || !li || !li.dataset.ex) return;
+    var v = bwInputs(li);
+    window.Log.setSet(li.dataset.ex, idx, {
+      kg: v.kg, reps: v.reps, bodyweight: true, bw: Number(S.weight) || 0,
+      done: done !== false,
+      targetReps: Number(li.dataset.reps || v.reps) || v.reps,
+      plannedSets: Number(li.dataset.sets || S.setTotals[li.dataset.item] || 0)
+    });
+    if (v.kg > 0) {
+      if (!S.bwExtra) S.bwExtra = {};
+      S.bwExtra[li.dataset.ex] = v.kg;
+    }
+  }
+
   function setPip(key, k) {
     var total = S.setTotals[key] || 0;
     if (!total) return;
@@ -3168,6 +3606,19 @@
     if (next > 0) S.setMap[key] = next; else delete S.setMap[key];
     if (window.Progress) window.Progress.saveSets(S.setMap);
     var li = $("dailyList").querySelector('[data-item="' + key + '"]');
+    /*@v070:bwlog 맨몸 세트도 누른 만큼 Log에 저장합니다(성장 차트·히트맵·증량 제안). */
+    if (li && li.dataset.bw === "1") {
+      var b;
+      if (next > cur) { for (b = cur; b < next; b++) logBwSet(li, b, true); }
+      else if (next < cur) { for (b = next; b < cur; b++) logBwSet(li, b, false); }
+      var vol = li.querySelector("[data-vol]");
+      var ds = window.Log ? window.Log.setsFor(li.dataset.ex).filter(function (x) { return x && x.done && Number(x.reps) > 0; }) : [];
+      if (vol) vol.textContent = ds.length ? "볼륨 " + fmtNum(window.Log.volume(ds)) + "kg (체중 포함)" : "세트 번호를 누르면 기록됩니다";
+      if (ds.length) {
+        if (li.querySelector("[data-bw-reps]")) li.querySelector("[data-bw-reps]").value = ds[0].reps;
+        if (li.querySelector("[data-bw-kg]")) li.querySelector("[data-bw-kg]").value = kgNum(ds[0].kg || 0);
+      }
+    }
     if (li) {
       qsa(".set-pip", li).forEach(function (p) {
         var on = Number(p.dataset.set) <= next;
@@ -3511,11 +3962,14 @@
         });
       });
       if (window.Feedback.hasSink()) $("btnSend").hidden = false;
+      /*@v070:consent 개인정보(키·체중·체형·운동 기록)는 동의 체크(기본 해제) 때만 함께 보냅니다. */
+      if ($("fbMetaConsent")) $("fbMetaConsent").addEventListener("change", renderFbMeta);
       $("btnSend").addEventListener("click", function () {
         if (!S.rating) { toast("별점을 먼저 골라 주세요 — 보내는 양식의 첫 문항입니다."); return; }
-        var text = window.Feedback.buildText(snapshot());
-        window.Feedback.send(snapshot(), text).then(function (r) {
-          if (r.ok) toast("전송했습니다. 감사합니다!");
+        var consent = !!($("fbMetaConsent") && $("fbMetaConsent").checked);
+        var text = window.Feedback.buildText(snapshot(), { core: !consent });
+        window.Feedback.send(snapshot(), text, consent).then(function (r) {
+          if (r && r.ok) toast(consent ? "전송했습니다 — 후기와 동의한 항목을 보냈습니다. 감사합니다!" : "전송했습니다 — 후기 글만 보냈습니다(개인정보 미동의). 감사합니다!");
           else toast("보낼 곳이 설정되지 않았습니다. 복사해서 보내 주세요.");
         }).catch(function () { toast("전송에 실패했습니다. 복사해서 보내 주세요."); });
       });
@@ -3549,13 +4003,37 @@
     };
   }
 
+  function renderFbMeta() {
+    if ($("fbMetaPreview") && window.Feedback && window.Feedback.metaText) {
+      $("fbMetaPreview").textContent = window.Feedback.metaText(snapshot());
+    }
+  }
+
   function updatePreview() {
     if (!$("fbPreview")) return;
     $("fbPreview").textContent = window.Feedback.buildText(snapshot());
+    /*@v070:meta*/ renderFbMeta();
   }
+
+  /* ================= v0.6.0 모듈 훅 =================
+     v060.js(수동 보정 · 스캔 이력 · 기구 · 슈퍼세트 · 히스토리)가
+     앱 상태와 렌더 함수를 쓸 수 있도록 넘깁니다. 외부로 나가지 않습니다. */
+  /*@v060:api*/
+  window.BS = {
+    S: S, toast: toast, goOnb: goOnb, goTab: goTab, startRest: startRest,
+    renderBA: renderBA, renderTimeline: renderTimeline, renderBodyStats: renderBodyStats,
+    renderQuests: renderQuests, renderToday: renderToday, renderStep5: renderStep5, renderCustom: renderCustom,
+    saveOnboarding: saveOnboarding, profile: profile, bmi: bmi, paramsAt: paramsAt,
+    TIMES: TIMES, TIME_LABEL: TIME_LABEL
+  };
 
   /* ================= 초기화 ================= */
   function init() {
+    /*@v040:initswap*/
+    bindSwapUI();
+    /*@v070:restore 새 기기에서도 온보딩에서 바로 복원할 수 있게 연결합니다. */
+    bindRestoreInput($("restoreFile"));
+    if ($("btnRestoreOnb")) $("btnRestoreOnb").addEventListener("click", function () { $("restoreFile").click(); });
     bindStep1();
     bindStep2();
 
@@ -3630,6 +4108,14 @@
     $("restStop").addEventListener("click", function () { stopRest(false); });
 
     if (window.Progress) S.setMap = window.Progress.setsToday();
+    /*@v070:restore 복원 직후 새로고침했으면 결과를 한 번 알려 줍니다. */
+    try {
+      var _rst = JSON.parse(localStorage.getItem(RESTORE_KEY) || "null");
+      if (_rst && _rst.msg) {
+        localStorage.removeItem(RESTORE_KEY);
+        toast("복원 완료 — " + _rst.msg);
+      }
+    } catch (e) { /* 무시 */ }
 
     renderMiniPreview();
 

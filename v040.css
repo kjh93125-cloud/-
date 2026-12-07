@@ -1,0 +1,171 @@
+/* ============================================================
+   체형스캔 v0.4.0 — 3D 체형 · 3D 동작 가이드 · 수영/러닝 · 원판 계산기
+   (기존 styles.css 뒤에 로드 · 운영 승격 시에도 함께 사용)
+   ============================================================ */
+
+/* ---------- PREVIEW 배지 (preview/ 전용 표시) ---------- */
+.preview-badge {
+  background: #fff4e5; color: #b54708; border: 1px solid #fed7aa;
+  font-size: 10px; font-weight: 800; letter-spacing: .02em; padding: 3px 7px; border-radius: 999px;
+}
+.preview-note {
+  display: flex; gap: 8px; align-items: flex-start;
+  background: #fffaeb; border: 1px solid #fed7aa; color: #93370d;
+  border-radius: 12px; padding: 10px 12px; font-size: 11.5px; line-height: 1.5; margin: 0 0 12px;
+}
+.preview-note b { font-weight: 800; }
+.preview-tools { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+
+/* ---------- 3D 체형 카드 ---------- */
+.b3d-card { position: relative; }
+.b3d-stage { margin: 10px -4px 0; }
+.b3d-wrap {
+  position: relative; width: 100%; border-radius: 18px; overflow: hidden;
+  background:
+    radial-gradient(120% 80% at 50% 0%, #eaf4f4 0%, rgba(234, 244, 244, 0) 62%),
+    linear-gradient(180deg, #f4f8fa 0%, #e8eef3 100%);
+  border: 1px solid var(--line);
+  touch-action: none;
+}
+.b3d-canvas { display: block; width: 100%; height: 420px; touch-action: none; cursor: grab; }
+.b3d-canvas:active { cursor: grabbing; }
+.b3d-loading {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px;
+  font-size: 12.5px; color: var(--sub); background: linear-gradient(180deg, #f4f8fa, #e8eef3);
+  transition: opacity .3s ease; pointer-events: none;
+}
+.b3d-loading.done { opacity: 0; visibility: hidden; }
+.b3d-loading span {
+  width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid #cfe0e4; border-top-color: var(--brand-2); animation: b3dspin .9s linear infinite;
+}
+@keyframes b3dspin { to { transform: rotate(360deg); } }
+.b3d-hud {
+  position: absolute; left: 8px; right: 8px; top: 8px;
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; pointer-events: none;
+}
+.b3d-views, .b3d-zoom { display: flex; gap: 4px; pointer-events: auto; }
+.b3d-views button, .b3d-zoom button {
+  border: 1px solid rgba(15, 118, 110, .18); background: rgba(255, 255, 255, .86);
+  color: var(--brand-ink); font-size: 11px; font-weight: 800; padding: 6px 9px; border-radius: 9px;
+  backdrop-filter: blur(4px); line-height: 1;
+}
+.b3d-zoom button { width: 30px; height: 30px; padding: 0; font-size: 14px; }
+.b3d-views button:active, .b3d-zoom button:active { background: #d9f2ee; }
+.b3d-foot {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 9px 4px 0; font-size: 11.5px; color: var(--ink-2);
+}
+.b3d-toggle { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
+.b3d-toggle input { width: 16px; height: 16px; accent-color: var(--brand); }
+.b3d-muscle { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; flex: 1; min-width: 150px; }
+.b3d-muscle input { flex: 1; min-width: 60px; accent-color: var(--brand-2); }
+.b3d-shot {
+  border: 1px solid var(--line-strong); background: #fff; color: var(--ink-2);
+  border-radius: 9px; padding: 6px 10px; font-size: 11px; font-weight: 800;
+}
+.b3d-note { margin: 8px 0 0 !important; color: var(--sub); }
+.b3d-legend { display: flex; gap: 10px; flex-wrap: wrap; margin: 8px 0 0; font-size: 11px; color: var(--sub); }
+.b3d-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+.b3d-legend .lg-now { background: #b9c8d6; }
+.b3d-legend .lg-goal { background: #2f6d7a; }
+.b3d-fallback { margin: 8px 0 0; }
+
+/* ---------- 3D 동작 가이드 ---------- */
+.guide-3d { margin: 0 auto 10px; max-width: 320px; }
+.a3d-wrap {
+  position: relative; width: 100%; border-radius: 16px; overflow: hidden;
+  background: linear-gradient(180deg, #f3f8fa 0%, #e7eef3 100%); border: 1px solid var(--line);
+  touch-action: none;
+}
+.a3d-canvas { display: block; width: 100%; height: 210px; touch-action: none; cursor: grab; }
+.a3d-bar {
+  position: absolute; left: 6px; right: 6px; bottom: 6px;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.a3d-bar button {
+  border: 1px solid rgba(15, 118, 110, .2); background: rgba(255, 255, 255, .9);
+  color: var(--brand-ink); font-size: 11px; font-weight: 800; padding: 5px 9px; border-radius: 8px;
+}
+.a3d-hint { font-size: 10px; color: var(--sub); background: rgba(255, 255, 255, .8); padding: 3px 7px; border-radius: 999px; }
+
+/* ---------- 수영 · 러닝 ---------- */
+.end-summary { display: grid; gap: 8px; margin: 10px 0 12px; }
+.end-sum {
+  display: grid; grid-template-columns: 44px 1fr; align-items: baseline; gap: 2px 10px;
+  background: var(--bg-soft); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px;
+}
+.end-sum b { font-size: 12px; color: var(--brand-ink); }
+.end-sum span { font-size: 17px; font-weight: 850; font-variant-numeric: tabular-nums; }
+.end-sum em { grid-column: 2; font-style: normal; font-size: 11.5px; color: var(--sub); }
+.end-form { display: grid; gap: 10px; margin-top: 12px; }
+.end-form .field { margin: 0; }
+.end-pace {
+  margin: 0; font-size: 12px; color: var(--sub); background: #f6f8fa;
+  border: 1px dashed var(--line-strong); border-radius: 12px; padding: 9px 11px; line-height: 1.5;
+}
+.end-pace.on { background: #effaf8; border-color: #9fded6; color: var(--brand-ink); }
+.end-pace b { font-variant-numeric: tabular-nums; }
+.end-pace em { font-style: normal; color: var(--sub); }
+.end-list { margin-top: 14px; }
+.end-list-title { margin: 0 0 8px; font-size: 11.5px; font-weight: 800; color: var(--sub); letter-spacing: .02em; }
+.end-item {
+  display: grid; gap: 4px; padding: 10px 0; border-bottom: 1px solid var(--line);
+}
+.end-item:last-child { border-bottom: 0; }
+.end-item-main { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.end-item-main b { font-size: 13px; }
+.end-item-main span { font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.end-item-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.end-item-meta span { font-size: 11px; color: var(--sub); }
+.end-del {
+  border: 0; background: none; color: var(--danger); font-size: 11px; font-weight: 800; padding: 2px 4px;
+}
+
+/* ---------- 원판 계산기 · 운동 교체 ---------- */
+.plate-line {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  margin: 6px 0 0; font-size: 11.5px; color: var(--ink-2);
+  background: #f7f9fb; border: 1px dashed var(--line-strong); border-radius: 10px; padding: 6px 9px;
+}
+.plate-line b { font-weight: 850; color: var(--brand-ink); font-variant-numeric: tabular-nums; }
+.plate-line .plate-dot {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 26px; height: 20px; padding: 0 5px; border-radius: 6px;
+  background: #e6f4f1; color: var(--brand-ink); font-size: 10.5px; font-weight: 850;
+}
+.plate-line select { font-size: 11px; padding: 2px 4px; border-radius: 6px; border: 1px solid var(--line-strong); background: #fff; }
+.plate-calc { display: grid; gap: 10px; margin-top: 10px; }
+.plate-calc .grid2 { gap: 10px; }
+.plate-out {
+  font-size: 12.5px; color: var(--ink-2); background: #f6f8fa; border: 1px solid var(--line);
+  border-radius: 12px; padding: 10px 12px; line-height: 1.6;
+}
+.plate-out b { color: var(--brand-ink); }
+.plate-out .plate-pill {
+  display: inline-block; background: #e6f4f1; color: var(--brand-ink); border-radius: 7px;
+  padding: 1px 6px; margin: 2px 3px 0 0; font-size: 11.5px; font-weight: 850;
+}
+.ex-swap {
+  border: 1px solid var(--line); background: #fff; color: var(--ink-2);
+  font-size: 10.5px; font-weight: 800; padding: 5px 8px; border-radius: 8px; flex: 0 0 auto;
+}
+.ex-swap:active { background: #eef4f8; }
+.swap-list { display: grid; gap: 8px; margin-top: 10px; }
+.swap-item {
+  display: grid; gap: 3px; text-align: left; width: 100%;
+  border: 1px solid var(--line); background: #fff; border-radius: 12px; padding: 10px 12px;
+}
+.swap-item b { font-size: 13px; }
+.swap-item small { font-size: 11px; color: var(--sub); line-height: 1.45; }
+.swap-item:active { border-color: var(--brand-2); background: #f2fbf9; }
+.swap-item .swap-meta { display: flex; gap: 5px; flex-wrap: wrap; }
+.swap-item .swap-meta span {
+  font-size: 10px; font-weight: 800; color: var(--brand-ink); background: #e6f4f1;
+  border-radius: 6px; padding: 1px 6px;
+}
+
+@media (min-width: 620px) {
+  .b3d-canvas { height: 460px; }
+  .a3d-canvas { height: 250px; }
+}

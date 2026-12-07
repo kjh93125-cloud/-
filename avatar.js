@@ -38,10 +38,10 @@
     var wa = p.waistFrac * 50;
     var hip = p.hipFrac * 50;
     var neck = Math.max(1.5, sh * 0.19);
-    var chest = sh * 0.93;
-    var thighTop = Math.max(2.9, hip * 0.82);   // 허벅지 윗폭 — 골반 반폭의 82%
+    /*@v060*/ var chest = sh * 0.93 * (p.chestMul || 1);
+    /*@v060*/ var thighTop = Math.max(2.9, hip * 0.82) * (p.thighMul || 1);   // 허벅지 윗폭 — 골반 반폭의 82%
     var kneeW = Math.max(2.2, thighTop * 0.66);
-    var calfW = kneeW * 1.15;                    // 종아리 근육 — 무릎보다 볼록
+    /*@v060*/ var calfW = kneeW * 1.15 * (p.calfMul || 1);   // 종아리 근육 — 무릎보다 볼록
     var ankleW = Math.max(1.7, thighTop * 0.44);
 
     var y = { neck: 11.4, sh: 15.6, chest: 22.6, waist: 32.4, hip: 40.8, crotch: 47.8, knee: 70, ankle: 93.6, sole: 95.9 };

@@ -340,6 +340,7 @@
           var frames = [];
           var i = 0;
           function nextFrame() {
+            /*@v070:abort*/ if (hooksS.cancelled && hooksS.cancelled()) return reject(new Error("aborted"));
             if (i >= times.length) return resolve(frames);
             var t = times[i++];
             seek(v, t).then(function () {
@@ -381,6 +382,7 @@
       var chain = Promise.resolve();
       list.forEach(function (file, i) {
         chain = chain.then(function () {
+          /*@v070:abort*/ if (hooksS.cancelled && hooksS.cancelled()) return Promise.reject(new Error("aborted"));
           return loadImage(file).then(function (o) {
             var scale = Math.min(1, A.frameMaxWidth / o.img.width);
             var canvas = makeCanvas(o.img.width * scale, o.img.height * scale);

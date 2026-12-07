@@ -4,7 +4,7 @@
    ============================================================ */
 window.APP_CONFIG = {
   appName: "체형스캔 BETA",
-  version: "0.3.0-beta",
+  version: "0.7.0-beta",
   builtAt: "2026-12-07",
 
   // 마스터님께 후기를 받을 곳 (비워두면 [복사]·[카톡 공유]만 동작)
@@ -39,6 +39,8 @@ window.APP_CONFIG = {
     maxFrames: 32,          // 영상에서 뽑을 최대 프레임 수
     frameMaxWidth: 720,     // 분석용 프레임 가로 상한
     maxVideoSeconds: 60,
+    stallMs: 20000,         // 진행 표시가 이 시간 동안 멈추면 '응답 없음' 안내 + 취소
+    timeoutMs: 120000,      // 분석 전체 상한 — 넘으면 자동 취소
     gateDeg: 12,            // 목표 각도와의 허용 오차
     minCoreVis: 0.6,        // 핵심 관절 최소 가시성
     targets: [

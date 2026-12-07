@@ -5,7 +5,17 @@
 서버가 없습니다(분석·렌더 모두 온디바이스). GitHub Pages에 그대로 올릴 수 있습니다.
 
 - 설계 정본: 상위 폴더의 분석엔진 설계(v1.2) · 촬영규격 문서(2026-12-06) · v0.3.0 3D·UX 고도화 조사(2026-12-07)
-- 버전: `0.3.0-beta` (2026-12-07)
+- 버전: 운영(루트) `0.7.0-beta` · 검증(`preview/`) `0.7.0-preview` (2026-12-08 승격)
+- 개발·배포 규칙: `work/00_관제탑/08_AI_품질_및_개발_표준.md` (5대 규칙 + G1~G5)
+
+---
+
+## v0.7.0 — Top 10 치명버그 수정 (운영 승격 2026-12-08)
+
+> `preview/` v0.7.0-preview를 운영 루트로 승격했습니다. 상세 근거는 `_qa/QA_REPORT_2026-12-07_v0.7.0-preview.md`.
+> **맨몸 종목 세트 기록(체중 포함 볼륨) · 실제 운동 요일 기준 분할 순환 · 후기 전송 동의 분리 · 백업/복원 100%(schema 3 settings) ·
+> 통증 25% 감량 후 원복 · 기구 8종 분류 · 분석 정지 감지·취소**가 운영에 반영됐습니다.
+> 승격 전 점검(`_scripts/preflight_promote.py`) → 승격 → 운영 루트 기준 E2E 114/114 · 회귀 98/98 PASS → 커밋·푸시 순서로 진행했습니다.
 
 ---
 
@@ -119,6 +129,48 @@ feedback: {
 1. Google 스프레드시트 → 확장 프로그램 → Apps Script
 2. `doPost(e)`에서 `JSON.parse(e.postData.contents)`를 시트에 append
 3. 배포 → 웹앱 → 액세스: 모든 사용자 → URL을 `webhookUrl`에 붙여넣기
+
+---
+
+## 개발·배포 표준 (5대 품질 규칙 — 요약)
+
+> 정본: `work/00_관제탑/08_AI_품질_및_개발_표준.md`. 이 폴더에서는 아래 순서를 벗어나면 운영에 올리지 않습니다.
+
+| # | 규칙 | 이 폴더의 실제 장치 |
+|---|---|---|
+| ① | 조사 종료 = 실행 티켓 1줄 | 고칠 파일·절, 통과 수치, 근거 링크를 1줄로 남긴다(`_qa/QA_REPORT_*.md` 머리) |
+| ② | 착수 전 대조표(누락 0) | 새 화면·기능은 **선두 앱 기능표 + 누적노트 1:1 대조표** 없이 착수 금지. 행 수 = 소스 항목 수 |
+| ③ | 주간 Top 3 실행 | 개선 후보는 월요 결산 Top 3로 올라가 `06_부서별_강화안_적용_대장.md`에 등재 |
+| ④ | 기계적 합격 증거 | `N/N PASS`·`exit 0`·스크린샷 경로 없이 "완료" 보고 금지 |
+| ⑤ | 검증/운영 분리 | `preview/`에서만 작업 → `preflight` 통과 → 마스터님 OK 후 승격 |
+
+### 매 배포 순서 (그대로 실행)
+
+```bash
+cd work/05_앱_개발_프로젝트/03_체형스캔_비전앱/beta-web
+
+# 1) 검증 빌드 (운영 루트는 건드리지 않음)
+./_scripts/build_preview.sh
+
+# 2) 문법·사용자 여정·회귀 검사 — 하나라도 실패하면 멈춘다
+#    (다른 터미널에서 beta-web 안에 python3 -m http.server 8080 을 띄워 둔다)
+python3 _scripts/check_js.py preview/*.js
+python3 _qa/e2e_journeys_v070.py --shots _qa/v070_local        # 사용자 여정 11종(자체 서버 사용)
+python3 _qa/qa_v060.py --base http://localhost:8080/preview/ --shots _qa/v070_local  # 회귀(3D·PWA·백업·삭제)
+# 라이브 확인: e2e는 --base https://kjh93125-cloud.github.io/-/preview/ , 승격본은 --prod
+
+# 3) 승격 전 점검 — exit≠0이면 승격 금지(모듈 누락·저장 키 변경·preview 코드 잔존·버전 불일치)
+python3 _scripts/preflight_promote.py
+./_scripts/promote_preview.sh --dry-run
+
+# 4) 마스터님 OK 후에만 승격 (자동 백업 _backup/<시각>/ + 롤백 명령 출력)
+./_scripts/promote_preview.sh
+```
+
+- **검증 주소:** https://kjh93125-cloud.github.io/-/preview/ — 저장 키에 `preview.` 접두사가 붙어(`preview/scope.js`) 운영 기록과 완전히 분리됩니다.
+- **운영 주소:** https://kjh93125-cloud.github.io/-/ — 승격 전에는 손대지 않습니다.
+- **되돌리기:** 승격 시 출력되는 `_backup/<시각>/` 복사 명령을 먼저 확인한 뒤 승격합니다. 롤백 수단이 없으면 승격하지 않습니다.
+- **데이터 회귀(G5):** 저장 키·스키마를 바꾸면 ① 구→신 이관 ② 백업→전체 삭제→복원 왕복을 E2E에 반드시 넣습니다(현재 J8이 담당).
 
 ---
 

@@ -141,7 +141,9 @@
     (sets || []).forEach(function (s) {
       if (!s) return;
       if (s.done === false) return;
-      v += (Number(s.kg) || 0) * (Number(s.reps) || 0);
+      /*@v070:bw*/ /* 맨몸 세트는 (추가 무게 + 체중) × 횟수로 셉니다(홈 루틴 볼륨 0 방지). */
+      var kg = (Number(s.kg) || 0) + (s.bodyweight ? (Number(s.bw) || 0) : 0);
+      v += kg * (Number(s.reps) || 0);
     });
     return Math.round(v);
   }
@@ -225,6 +227,8 @@
     if (val.targetReps != null) e.targetReps = Math.max(1, Math.round(Number(val.targetReps)));
     if (val.plannedSets != null) e.plannedSets = Math.max(0, Math.round(Number(val.plannedSets)));
     if (val.safe) e.safe = val.safe;
+    /*@v070:bwset*/ if (val.bodyweight != null) s.bodyweight = !!val.bodyweight;
+    if (val.bw != null && isFinite(Number(val.bw))) s.bw = Math.max(0, Number(val.bw));
     if (s.reps > 0 && (s.kg > 0 || val.bodyweight)) s.done = s.done !== false;
     if (!(s.reps > 0)) s.done = false;
     recalcDay(day);

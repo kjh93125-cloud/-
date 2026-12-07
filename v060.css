@@ -1,0 +1,148 @@
+/* ============================================================
+   v0.6.0 — P0 마무리 UI (촬영 코치 · 체형 보정/이력 · 기구 · 슈퍼세트 · 히스토리)
+   · 모든 폭은 100% 기준 + min-width:0 으로 360px에서도 넘치지 않게 합니다.
+   ============================================================ */
+
+/* ---------- 공통 ---------- */
+.v060-card { padding: 16px 18px; }
+.v060-card .card-title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.v060-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.v060-note { margin: 8px 0 0; font-size: 11.5px; line-height: 1.55; color: #667085; }
+.v060-sub { margin: 4px 0 0; font-size: 11.5px; color: #667085; }
+.v060-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.v060-btns .btn { flex: 0 1 auto; }
+.v060-empty { padding: 12px; border: 1px dashed #d7dee8; border-radius: 12px; text-align: center; color: #667085; font-size: 12px; }
+
+/* ---------- 006·032 비율 6슬라이더 ---------- */
+.tune-list { display: grid; gap: 10px; margin-top: 10px; }
+.tune-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) 52px; align-items: center; gap: 8px; }
+.tune-row > b { font-size: 12px; color: #344054; }
+.tune-row input[type="range"] { width: 100%; min-width: 0; accent-color: #0f766e; }
+.tune-val { text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 800; color: #0f766e; }
+.tune-cm { display: grid; grid-template-columns: 44px minmax(0, 1fr) 64px; align-items: center; gap: 8px; margin-top: 8px; }
+.tune-cm label { font-size: 11.5px; color: #475467; }
+.tune-cm input { width: 100%; min-width: 0; padding: 8px 10px; font-size: 13px; }
+.tune-cm span { font-size: 11px; color: #667085; text-align: right; }
+.tune-reset { margin-left: auto; }
+
+/* ---------- 132 스캔 이력 ---------- */
+.scan-list { display: grid; gap: 6px; margin-top: 8px; max-height: 168px; overflow-y: auto; }
+.scan-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid #e6ebf2; border-radius: 10px; background: #fbfcfe; }
+.scan-item b { font-size: 12px; }
+.scan-item small { display: block; font-size: 10.5px; color: #667085; }
+.scan-item .badge { font-size: 10px; }
+.scan-cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.scan-fig { border: 1px solid #e6ebf2; border-radius: 12px; padding: 6px; background: #fff; min-width: 0; }
+.scan-fig svg { width: 100%; height: auto; display: block; }
+.scan-fig span { display: block; text-align: center; font-size: 10.5px; color: #667085; }
+.scan-delta { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12px; }
+.scan-delta th, .scan-delta td { padding: 5px 4px; border-bottom: 1px solid #eef1f6; text-align: right; }
+.scan-delta th:first-child, .scan-delta td:first-child { text-align: left; color: #475467; font-weight: 600; }
+.scan-delta td.down { color: #b54708; }
+.scan-delta td.up { color: #0f766e; }
+.scan-sel { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.scan-sel select { width: 100%; min-width: 0; }
+.scan-sel label { display: block; font-size: 10.5px; color: #667085; margin-bottom: 4px; }
+
+/* ---------- 009 보유 기구 ---------- */
+.gear-field .chips { margin-top: 8px; }
+.gear-presets { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.gear-presets .chip { justify-content: center; text-align: center; }
+.gear-items { display: flex; flex-wrap: wrap; gap: 6px; }
+.gear-items .chip { font-size: 11.5px; padding: 7px 10px; }
+.gear-items .chip.on { border-color: #0f766e; background: #e8f6f2; color: #0b5d55; font-weight: 800; }
+.gear-field[hidden] { display: none; }
+.gear-line { margin: 10px 0 0; padding: 8px 10px; border-radius: 10px; background: #f2f8f7; border: 1px solid #cfeae3; font-size: 11.5px; color: #0b5d55; }
+
+/* ---------- 071 슈퍼세트 ---------- */
+.ss-bar { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; margin: 0 0 10px; border: 1px solid #e6ebf2; border-radius: 12px; background: #fbfcfe; }
+.ss-bar .mini-switch { flex: 0 0 auto; margin-top: 2px; }
+.ss-bar b { font-size: 12.5px; }
+.ss-bar p { margin: 3px 0 0; font-size: 10.5px; line-height: 1.5; color: #667085; }
+.ss-head { display: flex; align-items: center; gap: 6px; margin: 12px 0 4px; padding: 6px 10px; border-radius: 999px; background: #eef6ff; border: 1px solid #cfe3fb; color: #1d4ed8; font-size: 11px; font-weight: 800; }
+.ss-head .ss-done { margin-left: auto; font-weight: 700; color: #1d4ed8; opacity: .8; }
+.ss-head + li { margin-top: 0 !important; }
+li.ss-a, li.ss-b { border-left: 3px solid #60a5fa; }
+li.ss-b { border-left-color: #a5b4fc; }
+.ss-tag { display: inline-block; margin-left: 4px; padding: 1px 5px; border-radius: 6px; background: #e0edff; color: #1d4ed8; font-size: 9.5px; font-weight: 800; vertical-align: middle; }
+li.ss-next { outline: 2px solid #93c5fd; outline-offset: 2px; border-radius: 12px; }
+
+/* ---------- 008 부상 이력 ---------- */
+.inj-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.inj-chips .chip.on { background: #fff4ed; border-color: #f7b27a; color: #b54708; font-weight: 800; }
+.inj-list { display: grid; gap: 4px; margin-top: 8px; }
+.inj-list div { display: flex; gap: 6px; align-items: baseline; font-size: 11.5px; color: #475467; }
+.inj-list b { color: #b54708; }
+.inj-ban { margin-top: 8px; font-size: 11px; line-height: 1.55; color: #9a3412; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 10px; padding: 8px 10px; }
+
+/* ---------- 129 운동 히스토리 ---------- */
+.ex-hist { border: 0; background: #eef4ff; color: #1d4ed8; font-size: 10.5px; font-weight: 800; border-radius: 7px; padding: 4px 7px; margin-left: 4px; cursor: pointer; }
+.ex-hist:active { transform: scale(.97); }
+.exh-overlay { position: fixed; inset: 0; z-index: 120; background: rgba(15,23,42,.45); display: flex; align-items: flex-end; justify-content: center; padding: 0; }
+.exh-card { width: 100%; max-width: 520px; max-height: 86vh; overflow-y: auto; background: #fff; border-radius: 18px 18px 0 0; padding: 16px 18px 22px; box-shadow: 0 -8px 30px rgba(15,23,42,.2); }
+.exh-top { display: flex; align-items: center; gap: 8px; }
+.exh-top h3 { margin: 0; font-size: 16px; }
+.exh-close { margin-left: auto; border: 0; background: #f1f5f9; border-radius: 9px; padding: 7px 10px; font-size: 12px; font-weight: 700; color: #475467; }
+.exh-stat { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 12px; }
+.exh-stat div { background: #f8fafc; border: 1px solid #eef2f7; border-radius: 10px; padding: 8px 6px; text-align: center; min-width: 0; }
+.exh-stat span { display: block; font-size: 9.5px; color: #667085; }
+.exh-stat b { font-size: 12.5px; color: #0f172a; }
+.exh-chart { margin-top: 12px; }
+.exh-chart svg { width: 100%; height: auto; display: block; }
+.exh-table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 11.5px; }
+.exh-table th, .exh-table td { border-bottom: 1px solid #eef2f7; padding: 6px 3px; text-align: right; }
+.exh-table th:first-child, .exh-table td:first-child { text-align: left; color: #475467; }
+.exh-table td:nth-child(2) { text-align: left; color: #334155; }
+
+/* ---------- 004 실시간 촬영 코치 ---------- */
+.lc-overlay { position: fixed; inset: 0; z-index: 130; background: #0b1220; display: flex; flex-direction: column; color: #fff; }
+.lc-top { display: flex; align-items: center; gap: 8px; padding: 12px 14px; padding-top: max(12px, env(safe-area-inset-top)); }
+.lc-top b { font-size: 14px; color: #fff; }
+.lc-top .badge { background: rgba(255,255,255,.16); color: #e2e8f0; border-color: transparent; }
+.lc-top .lc-x { margin-left: auto; border: 0; background: rgba(255,255,255,.14); color: #fff; border-radius: 9px; padding: 7px 11px; font-size: 12px; font-weight: 700; }
+.lc-stage { position: relative; flex: 1 1 auto; min-height: 0; background: #000; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.lc-stage video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+.lc-stage.mirror-off video { transform: none; }
+.lc-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.lc-guidebox { position: absolute; left: 8%; right: 8%; top: 4%; bottom: 6%; border: 2px dashed rgba(255,255,255,.45); border-radius: 14px; pointer-events: none; }
+.lc-guidebox.ok { border-color: rgba(74,222,128,.9); }
+.lc-guidebox.bad { border-color: rgba(251,146,60,.95); }
+.lc-chips { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 10px 12px 0; }
+.lc-chip { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.09); font-size: 11.5px; font-weight: 700; color: #dbe5f0; min-width: 0; }
+.lc-chip i { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; flex: 0 0 auto; }
+.lc-chip.ok { background: rgba(34,197,94,.16); color: #bbf7d0; }
+.lc-chip.ok i { background: #4ade80; }
+.lc-chip.warn { background: rgba(251,191,36,.16); color: #fde68a; }
+.lc-chip.warn i { background: #fbbf24; }
+.lc-chip.bad { background: rgba(248,113,113,.18); color: #fecaca; }
+.lc-chip.bad i { background: #f87171; }
+.lc-guide { margin: 8px 12px 0; font-size: 12.5px; line-height: 1.5; color: #e2e8f0; min-height: 38px; }
+.lc-foot { display: flex; gap: 8px; padding: 10px 12px max(14px, env(safe-area-inset-bottom)); }
+.lc-foot button { flex: 1 1 0; border: 0; border-radius: 12px; padding: 12px 8px; font-size: 13px; font-weight: 800; }
+.lc-foot .lc-primary { background: #0f766e; color: #fff; }
+.lc-foot .lc-ghost { background: rgba(255,255,255,.12); color: #fff; }
+.lc-note { padding: 0 12px; font-size: 10.5px; color: #94a3b8; }
+
+/* ---------- 005 실패 원인 카드 ---------- */
+.fix-card { margin-top: 12px; }
+.fix-cause { border: 1px solid #f3d9c4; background: #fffaf5; border-radius: 12px; padding: 10px 12px; margin-top: 8px; }
+.fix-cause h4 { margin: 0; font-size: 12.5px; color: #9a3412; display: flex; align-items: center; gap: 6px; }
+.fix-cause p { margin: 5px 0 0; font-size: 11.5px; line-height: 1.55; color: #7c2d12; }
+.fix-cause ul { margin: 6px 0 0; padding-left: 16px; font-size: 11.5px; line-height: 1.6; color: #7c2d12; }
+.fix-cause li + li { margin-top: 2px; }
+.fix-tag { font-size: 10px; font-weight: 800; color: #b45309; background: #fef3c7; border: 1px solid #fde68a; border-radius: 999px; padding: 2px 7px; }
+.fix-ok { border: 1px solid #bbe5d4; background: #f6fefb; border-radius: 12px; padding: 10px 12px; margin-top: 10px; font-size: 12px; color: #0b5d55; }
+
+/* ---------- 스캔 저장 토스트/배지 ---------- */
+.scan-saved { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; color: #0b5d55; }
+
+/* ---------- 076 내 루틴 저장 ---------- */
+.routine-box { border-top: 1px dashed #e4e9f0; padding-top: 12px; }
+.routine-save { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; margin-top: 8px; }
+.routine-save input { width: 100%; min-width: 0; padding: 9px 11px; font-size: 13px; }
+.routine-list { display: grid; gap: 6px; margin-top: 8px; }
+.routine-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid #e6ebf2; border-radius: 10px; background: #fbfcfe; }
+.routine-row b { display: block; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.routine-row small { display: block; font-size: 10.5px; color: #667085; }
+.routine-btns { display: flex; gap: 4px; }
+.routine-btns .btn { padding: 6px 8px; font-size: 11px; }

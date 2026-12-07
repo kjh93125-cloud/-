@@ -1,0 +1,107 @@
+/* ============================================================
+   체형스캔 BETA — v0.7.0 추가 스타일
+   · 맨몸(체중) 세트의 횟수·추가 무게 입력(#011)
+   · 후기 전송 개인정보 동의(#124)
+   · 분석 취소 버튼(#073)
+   ============================================================ */
+
+/* ---- 맨몸 세트 입력 ---- */
+.q-item .bw-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0 2px;
+}
+.q-item .bw-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #475467;
+  white-space: nowrap;
+}
+.q-item .bw-cell input {
+  width: 56px;
+  height: 34px;
+  padding: 0 6px;
+  border: 1px solid #d0d5dd;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #101828;
+  text-align: center;
+  background: #fff;
+}
+.q-item .bw-cell input:focus {
+  outline: 2px solid #12b3a6;
+  outline-offset: 1px;
+}
+.q-item .set-meta {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 11.5px;
+  color: #5a6577;
+  margin-top: 4px;
+}
+.q-item.bw-item .set-pip {
+  min-width: 34px;
+  min-height: 34px;
+}
+
+/* ---- 후기 전송 동의 ---- */
+.fb-consent {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border: 1px solid #d0d5dd;
+  border-radius: 10px;
+  background: #f9fafb;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #101828;
+  cursor: pointer;
+}
+.fb-consent input {
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  flex: 0 0 auto;
+  accent-color: #12b3a6;
+}
+.fb-meta {
+  margin-top: 8px;
+}
+.fb-meta summary {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #0f766e;
+  cursor: pointer;
+  list-style-position: inside;
+}
+.fb-meta pre {
+  margin: 6px 0 0;
+  padding: 10px;
+  border: 1px solid #e4e7ec;
+  border-radius: 8px;
+  background: #fff;
+  font-size: 11px;
+  line-height: 1.55;
+  color: #344054;
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 180px;
+  overflow: auto;
+}
+
+/* ---- 분석 취소 ---- */
+#btnScanCancel {
+  margin: 10px 0 0;
+  min-height: 40px;
+}
+#scanStall {
+  margin: 8px 0 0;
+}

@@ -46,7 +46,7 @@ fi
 
 echo ""
 echo "승격 대상"
-echo "  · index.html · app.js · config.js · splits.js · weights.js · log.js · analysis.js · feedback.js  (v0.7.0 로 교체)"
+echo "  · index.html · app.js · config.js · avatar.js · splits.js · weights.js · log.js · analysis.js · feedback.js  (v0.7.0 로 교체)"
 echo "  · 신규: plates.js · endurance.js · body3d-api.js · body3d.js · anim3d.js · v060.js · livecam.js"
 echo "          feature-ui.js · charts.js · data-admin.js · sw.js · v040.css · v050.css · v060.css · v070.css"
 echo "  · 자산: assets/body-mesh.bin (+라이선스) · vendor/three.module.js"
@@ -94,7 +94,7 @@ cfg = re.sub(r'\n\s*versionLabel: "v0\.7\.0 미리보기",', "", cfg)
 write(os.path.join(root, "config.js"), cfg)
 
 # 코드·스타일
-for f in ["app.js", "plates.js", "endurance.js", "body3d.js", "anim3d.js", "body3d-api.js",
+for f in ["app.js", "avatar.js", "plates.js", "endurance.js", "body3d.js", "anim3d.js", "body3d-api.js",
           "feature-ui.js", "charts.js", "data-admin.js", "sw.js", "v040.css", "v050.css",
           "v060.js", "livecam.js", "v060.css", "v070.css",
           "splits.js", "weights.js", "log.js", "analysis.js", "feedback.js"]:
@@ -133,7 +133,7 @@ if 'version: "0.7.0-beta"' not in cfg:
     bad.append("config.js 버전이 0.7.0-beta 가 아님")
 if "preview: true" in cfg:
     bad.append("config.js 에 preview 설정이 남음")
-for f in ("plates.js", "endurance.js", "body3d.js", "anim3d.js", "body3d-api.js",
+for f in ("avatar.js", "plates.js", "endurance.js", "body3d.js", "anim3d.js", "body3d-api.js",
           "feature-ui.js", "charts.js", "data-admin.js", "sw.js", "v040.css", "v050.css",
           "v060.js", "livecam.js", "v060.css", "v070.css",
           "splits.js", "weights.js", "log.js", "analysis.js", "feedback.js", "assets/body-mesh.bin", "vendor/three.module.js"):
