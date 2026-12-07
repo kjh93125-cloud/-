@@ -2292,6 +2292,7 @@
     S.loads = W.loadAll();
     var per = li.dataset.wtPer === "1" ? "각 " : "";
     renderQuests(true);
+    if (S.tab === "today") renderToday();
     toast(name + " " + per + W.fmtNum(v) + "kg — 웜업 세트도 다시 계산했습니다.");
   }
 
@@ -2316,6 +2317,7 @@
         S.loads = window.Weights.loadAll();
         var nm = li2.dataset.wtName;
         renderQuests(true);
+        if (S.tab === "today") renderToday();
         toast(nm + " — 앱 추천 무게로 되돌렸습니다.");
       }
     });
