@@ -979,18 +979,18 @@
   /* ================= 촬영 건너뛰기 — 지금 체형을 그림으로 고르기 ================= */
   var SHAPES = {
     male: [
-      { id: "slim", name: "마른 슬림형", desc: "폭이 좁고 선이 곧음", swr: 1.80, shMul: 0.94, hipMul: 1.02, leg: 0.004, cva: 0 },
-      { id: "standard", name: "표준 균형형", desc: "상·하체 고르게", swr: 1.60, shMul: 1.00, hipMul: 1.10, leg: 0, cva: 0 },
-      { id: "waist", name: "복부·허리 중심", desc: "허리 폭이 상대적으로 큼", swr: 1.38, shMul: 0.98, hipMul: 1.04, leg: -0.002, cva: -1 },
-      { id: "upper", name: "넓은 상체형", desc: "어깨·등이 발달", swr: 1.85, shMul: 1.10, hipMul: 1.00, leg: 0, cva: 1 },
-      { id: "hip", name: "하체·골반 중심", desc: "골반·엉덩이가 넓음", swr: 1.58, shMul: 0.95, hipMul: 1.22, leg: 0.004, cva: 0 }
+      { id: "slim", name: "마른 슬림형", desc: "폭이 좁고 선이 곧음", swr: 1.85, shMul: 0.92, hipMul: 1.02, leg: 0.004, cva: 0 },
+      { id: "standard", name: "표준 균형형", desc: "상·하체 고르게", swr: 1.62, shMul: 1.00, hipMul: 1.10, leg: 0, cva: 0 },
+      { id: "waist", name: "복부·허리 중심", desc: "허리 폭이 상대적으로 큼", swr: 1.28, shMul: 0.98, hipMul: 1.06, leg: -0.002, cva: -1 },
+      { id: "upper", name: "넓은 상체형", desc: "어깨·등이 발달", swr: 1.95, shMul: 1.14, hipMul: 1.00, leg: 0, cva: 1 },
+      { id: "hip", name: "하체·골반 중심", desc: "골반·엉덩이가 넓음", swr: 1.55, shMul: 0.94, hipMul: 1.30, leg: 0.004, cva: 0 }
     ],
     female: [
-      { id: "slim", name: "마른 슬림형", desc: "폭이 좁고 선이 곧음", swr: 1.62, shMul: 0.94, hipMul: 1.05, leg: 0.004, cva: 0 },
-      { id: "standard", name: "표준 균형형", desc: "상·하체 고르게", swr: 1.46, shMul: 1.00, hipMul: 1.16, leg: 0, cva: 0 },
-      { id: "waist", name: "복부·허리 중심", desc: "허리 폭이 상대적으로 큼", swr: 1.28, shMul: 0.98, hipMul: 1.10, leg: -0.002, cva: -1 },
-      { id: "upper", name: "넓은 상체형", desc: "어깨·등이 발달", swr: 1.66, shMul: 1.08, hipMul: 1.02, leg: 0, cva: 1 },
-      { id: "hip", name: "하체·골반 중심", desc: "골반·엉덩이가 넓음", swr: 1.40, shMul: 0.94, hipMul: 1.28, leg: 0.004, cva: 0 }
+      { id: "slim", name: "마른 슬림형", desc: "폭이 좁고 선이 곧음", swr: 1.68, shMul: 0.92, hipMul: 1.04, leg: 0.004, cva: 0 },
+      { id: "standard", name: "표준 균형형", desc: "상·하체 고르게", swr: 1.48, shMul: 1.00, hipMul: 1.18, leg: 0, cva: 0 },
+      { id: "waist", name: "복부·허리 중심", desc: "허리 폭이 상대적으로 큼", swr: 1.18, shMul: 0.97, hipMul: 1.10, leg: -0.002, cva: -1 },
+      { id: "upper", name: "넓은 상체형", desc: "어깨·등이 발달", swr: 1.78, shMul: 1.12, hipMul: 1.02, leg: 0, cva: 1 },
+      { id: "hip", name: "하체·골반 중심", desc: "골반·엉덩이가 넓음", swr: 1.36, shMul: 0.93, hipMul: 1.34, leg: 0.004, cva: 0 }
     ]
   };
 
