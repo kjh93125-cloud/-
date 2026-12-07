@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>body3d 단독 테스트 — Before/After</title>
+<style>
+ body{font:13px/1.5 -apple-system,system-ui,sans-serif;margin:0;padding:14px;background:#f6f8fa}
+ .box{width:360px;background:#fff;border:1px solid #d0d7e2;border-radius:12px;overflow:hidden}
+ .row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+ button{font:inherit;padding:6px 10px;border:1px solid #d0d7e2;background:#fff;border-radius:8px;cursor:pointer}
+ #log{font:12px ui-monospace,monospace;white-space:pre-wrap;color:#334155}
+</style></head>
+<body>
+<h1 style="font-size:16px">3D 체형 — Before(반투명)/After(솔리드) 겹쳐보기 점검</h1>
+<div id="box" class="box"></div>
+<div class="row">
+  <button data-act="diff">차이 크게(어깨↑ 허리↓ 골반↑)</button>
+  <button data-act="same">차이 없음</button>
+  <button data-act="front">정면</button>
+  <button data-act="side">측면</button>
+  <button data-act="back">후면</button>
+</div>
+<div id="log"></div>
+<script>
+const log = (s) => { document.getElementById('log').textContent += s + "\n"; };
+const q = location.search;
+const NOW = { shoulderFrac: 0.231, waistFrac: 0.1426, hipFrac: 0.1526, bmi: 23.5 };
+const GOAL = { shoulderFrac: 0.262, waistFrac: 0.112, hipFrac: 0.175, bmi: 23.5 };
+(async () => {
+  try {
+    const m = await import('../body3d.js' + q);
+    const v = await m.createViewer(document.getElementById('box'), { gender: 'male', params: NOW, goal: GOAL });
+    log('viewer ready · weights(now)=' + JSON.stringify(m.morphWeights(NOW, 'male')));
+    log('weights(goal)=' + JSON.stringify(m.morphWeights(GOAL, 'male')));
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-act]');
+      if (!b) return;
+      const a = b.dataset.act;
+      if (a === 'diff') v.setCompare(NOW, GOAL);
+      if (a === 'same') v.setCompare(NOW, NOW);
+      if (a === 'front' || a === 'side' || a === 'back') v.setView(a);
+      log('act ' + a);
+    });
+  } catch (e) { log('ERR ' + e); }
+})();
+</script>
+</body></html>
