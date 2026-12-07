@@ -136,7 +136,9 @@
     var allocLines = sp.map(function (s, idx) {
       return (idx === 0 ? "1순위 " : idx === 1 ? "보조 " : "서브 ") + s.label + " — 주 " + s.sessions + "회 (" + s.pct + "%)";
     });
-    allocLines.push("세션 길이도 1순위에 더 줍니다. 1회 " + (o.sessionMin || 40) + "분 기준으로 1순위는 그대로, 보조는 −10분(최소 20분)으로 줄이면 총량이 안 터집니다.");
+    var t = Number(o.sessionMin) || 40;
+    var secLen = t <= 25 ? Math.max(10, t - 5) : Math.max(20, t - 10);
+    allocLines.push("세션 길이도 1순위에 더 줍니다. 1회 " + t + "분 기준으로 1순위는 그대로, 보조는 약 " + secLen + "분으로 줄이면 총량이 안 터집니다.");
 
     var ramp = [
       "1~2주: 1순위 " + (sp[0] ? sp[0].sessions : 2) + "회 중심 + 보조 0~1회, 보조는 RPE 5~6(대화 가능)로만.",

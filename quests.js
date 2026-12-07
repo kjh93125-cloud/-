@@ -321,7 +321,7 @@
     var n = clampInt(m, 10, 90);
     if (n <= 15) return "초단축";
     if (n <= 24) return "압축";
-    if (n <= 35) return "표준";
+    if (n <= 40) return "표준";
     if (n <= 59) return "집중";
     return "장시간";
   }
@@ -515,6 +515,12 @@
   function stage1Main(envs, level) {
     var lvl = LEVEL_IDX[level] == null ? 1 : LEVEL_IDX[level];
     var first = envs[0];
+    if (lvl === 3) {
+      if (first === "pool") return "종목 세션 1 + 물속 보조 4동작 각 3회 · 통증 0 · RIR 2";
+      if (first === "outdoor") return "종목 세션 1 + 보조 6패턴 각 3회 · 통증 0";
+      if (first === "gym") return "6패턴 각 3회(RIR 2~3) + 보조 2동작 · 통증 0";
+      return "맨몸 6패턴 각 3회 · 상급 변형 · 통증 0";
+    }
     if (lvl === 0) {
       if (first === "pool") return "물속 적응 3동작(호흡 10회 · 보드 발차기 15m · 벽 니업) 각 2회 · 통증 0";
       if (first === "outdoor") return "걷기 3회 + 맨몸 4동작(의자 스쿼트 · 벽 푸시업 · 버드독 · 힙 브리지) 각 2회";
@@ -531,6 +537,12 @@
     var level = state.level || "novice";
     var lvl = LEVEL_IDX[level] == null ? 1 : LEVEL_IDX[level];
     var sports = state.sports && state.sports.length ? state.sports.slice() : (state.sport && state.sport !== "none" ? [state.sport] : []);
+    // 1순위 종목을 맨 앞으로 — 본운동과 주간 배분이 1순위를 먼저 봅니다.
+    var mainSport = state.sportMain || sports[0];
+    if (mainSport && sports.indexOf(mainSport) > 0) {
+      sports.splice(sports.indexOf(mainSport), 1);
+      sports.unshift(mainSport);
+    }
     var splitLine = window.MultiSport && sports.length > 1
       ? window.MultiSport.splitLine(state.sessions, sports, sports[0])
       : "";
@@ -539,7 +551,7 @@
       { s1: "부위 주 4~6세트 · RIR 4~5", s2: "부위 주 8~10세트 · RIR 3~4", s3: "부위 주 10~14세트 · RIR 2~3" },
       { s1: "부위 주 6~8세트 · RIR 4~5", s2: "부위 주 10~12세트 · RIR 3", s3: "부위 주 14~18세트 · RIR 2" },
       { s1: "부위 주 8~10세트 · RIR 3~4", s2: "부위 주 10~12세트 · RIR 2~3", s3: "부위 주 14~20세트 · RIR 1~2" },
-      { s1: "부위 주 10~12세트 · RIR 2~3", s2: "부위 주 12~16세트 · RIR 1~2", s3: "부위 주 16~24세트 · RIR 0~1 · 4~6주 디로드" }
+      { s1: "부위 주 10~12세트 · RIR 2~3", s2: "부위 주 12~16세트 · RIR 1~2", s3: "부위 주 16~24세트 · RIR 0~1" }
     ][lvl];
 
     var s1Period = lvl === 0 ? "1~3주" : lvl === 2 || lvl === 3 ? "1주" : "1~2주";
