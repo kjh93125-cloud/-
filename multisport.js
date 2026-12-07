@@ -51,27 +51,36 @@
   }
 
   /* 주간 세션을 1순위 중심으로 나눕니다. 2종목 65:35, 3종목 55:30:15 기준을
-     실제 세션 수에 맞춰 정수로 맞추고(각 1회 이상), 세션이 모자라면 1:1부터 시작합니다. */
+     실제 세션 수에 맞춰 정수로 맞춥니다. 세션이 종목 수보다 적으면 1순위부터 채웁니다. */
   function split(sessions, sports, main) {
     var list = order(sports, main);
     if (!list.length) return [];
     var n = clamp(Math.round(sessions) || 3, 1, 5);
-    if (list.length === 1) return [{ key: list[0], label: label(list[0]), sessions: n, pct: 100 }];
+    var k = list.length;
+    if (k === 1) return [{ key: list[0], label: label(list[0]), sessions: n, pct: 100 }];
 
-    var ratios = list.length === 2 ? [0.65, 0.35] : [0.55, 0.30, 0.15];
-    var alloc = ratios.slice(0, list.length).map(function (r) { return Math.max(1, Math.round(n * r)); });
-    var sum = alloc.reduce(function (a, b) { return a + b; }, 0);
-    var guard = 0;
-    while (sum > n && guard++ < 20) {
-      for (var i = alloc.length - 1; i > 0 && sum > n; i--) {
-        if (alloc[i] > 1) { alloc[i]--; sum--; }
-      }
-      if (alloc[alloc.length - 1] <= 1) break;
+    var ratios = k === 2 ? [0.65, 0.35] : k === 3 ? [0.55, 0.30, 0.15] : [0.45, 0.25, 0.20, 0.10];
+    var alloc;
+    if (n >= k) {
+      var rest = n - k;
+      alloc = ratios.map(function (r) { return 1 + Math.floor(rest * r); });
+    } else {
+      alloc = ratios.map(function (r) { return Math.floor(n * r); });
     }
-    while (sum < n && guard++ < 40) { alloc[0]++; sum++; }
+    var used = alloc.reduce(function (a, b) { return a + b; }, 0);
+    var left = n - used;
+    var fracs = ratios.map(function (r, i) { return { i: i, f: (n >= k ? rest * r : n * r) - Math.floor(n >= k ? rest * r : n * r) }; });
+    fracs.sort(function (a, b) { return b.f - a.f; });
+    var p = 0, guard = 0;
+    while (left > 0 && guard++ < 20) { alloc[fracs[p % k].i]++; left--; p++; }
+    while (left < 0 && guard++ < 40) {
+      for (var i = k - 1; i >= 0 && left < 0; i--) {
+        if (alloc[i] > (n >= k ? 1 : 0)) { alloc[i]--; left++; }
+      }
+    }
 
-    return list.map(function (k, i) {
-      return { key: k, label: label(k), sessions: alloc[i], pct: Math.round(alloc[i] / n * 100) };
+    return list.map(function (key, i) {
+      return { key: key, label: label(key), sessions: alloc[i], pct: Math.round(alloc[i] / n * 100) };
     });
   }
 
@@ -79,7 +88,7 @@
     var sp = split(sessions, sports, main);
     if (sp.length < 2) return "";
     return sp.map(function (s, i) {
-      return (i === 0 ? "1순위 " : i === 1 ? "보조 " : "") + s.label + " " + s.pct + "%";
+      return (i === 0 ? "1순위 " : i === 1 ? "보조 " : "서브 ") + s.label + " " + s.pct + "%";
     }).join(" · ");
   }
 
@@ -128,8 +137,7 @@
     var loadSum = list.reduce(function (a, k) { return a + (LOAD[k] || 0.6); }, 0);
     if (n >= 5 && loadSum >= 1.7) {
       risks.push("주 5회 + 부하 합 " + loadSum.toFixed(2) + "는 회복일이 사라지기 쉬운 조합입니다. 1일은 완전 휴식으로 두세요.");
-    }
-    if (level === "starter" || level === "novice") {
+    }    if (level === "starter" || level === "novice") {
       risks.push("입문·초보 구간에서는 1순위 종목 위주로 하고, 보조 종목은 주 1회 20분 이내로만 넣는 편이 안전합니다.");
     }
     if (level === "adv") {
@@ -146,15 +154,16 @@
     var ramp = [
       "1~2주: 1순위 " + (sp[0] ? sp[0].sessions : 2) + "회 중심 + 보조 0~1회, 보조는 RPE 5~6(대화 가능)로만.",
       "3~4주: 보조 세션을 20~30분으로 늘리고, 주 총 볼륨 증가는 10% 이내로 제한.",
-      "5~8주: " + (sp[1] ? sp[1].pct : 35) + "% 배분 유지. 4주마다 1주는 −40% 디로드.",
+      "5~8주: 1순위 " + (sp[0] ? sp[0].pct : 65) + "% 배분 유지. 4주마다 1주는 −40% 디로드.",
       "9~12주: 12주 재측정 + 통증 0 확인 후에 종목 추가나 볼륨 인상 여부를 결정."
     ];
 
     var brake = null;
+    var names = list.map(label).join("·");
     if (n >= 5 && list.length >= 2) {
       brake = "과부하 브레이크: 주 5회 이상 다종목은 회복일이 사라지기 쉽습니다. 최소 1일 완전 휴식 + 4주마다 디로드 1주를 넣으세요.";
-    } else if (loadSum >= 1.7 && list.length >= 2) {
-      brake = "과부하 브레이크: " + list.map(label).join("·") + "은 부하가 큰 조합입니다. 같은 날 겹쳐 하지 말고, 보조 종목 주간 볼륨을 20% 낮춰 시작하세요.";
+    } else if (n >= 4 && loadSum >= 1.6) {
+      brake = "과부하 브레이크: " + names + " 조합은 부하가 큽니다. 같은 날 겹쳐 하지 말고, 보조 종목 주간 볼륨을 20% 낮춰 시작하세요.";
     } else if (level === "starter") {
       brake = "과부하 브레이크: 입문 구간은 1순위 1종목으로 4주 적응 후 보조를 넣으세요.";
     }
