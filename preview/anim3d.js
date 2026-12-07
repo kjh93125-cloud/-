@@ -307,6 +307,7 @@ export async function createAnim(container, opts) {
 
   return {
     el: wrap,
+    __debug: { scene, camera, root, state, POSES },
     setPattern,
     setVisible(v) { vis = !!v; },
     dispose() {
