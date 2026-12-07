@@ -218,7 +218,15 @@
     $("guideTitle").textContent = ex ? ex.name : String(name || "자세");
     var html = "";
     if (!ex) {
-      html = '<p class="small">사전에 이 동작이 없습니다. 천천히, 통증 없는 범위에서 하세요.</p>';
+      html = '<div class="guide-meta"><span class="badge gray">사전에 없는 동작</span></div>' +
+        '<p class="small">이 동작의 사전 항목은 아직 없습니다. 아래 기본 원칙만 지켜 주세요.</p>' +
+        '<ol class="guide-cues">' +
+        '<li>가벼운 무게·범위로 10회 먼저 해 자세를 확인합니다.</li>' +
+        '<li>내려가는 동작은 2초에 걸쳐 천천히, 튕기지 않습니다.</li>' +
+        '<li>통증이 있는 범위는 줄이고, 통증이 계속되면 그 동작은 멈춥니다.</li>' +
+        '</ol>' +
+        '<div class="guide-line"><b>호흡</b><span>힘을 쓰며 내쉬고, 돌아오며 들이쉽니다. 숨을 참지 않습니다.</span></div>' +
+        '<div class="guide-line warn"><b>주의</b><span>무게보다 자세가 먼저입니다. 마지막 1~2회를 남기고 세트를 끝내세요.</span></div>';
     } else {
       html = '<div class="guide-meta"><span class="badge">' + esc(ex.cat) + '</span><span class="badge gray">' + esc(window.Exercises.envText(ex)) + '</span></div>' +
         '<p class="guide-label">자세 3포인트</p>' +
