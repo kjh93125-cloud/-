@@ -7,8 +7,16 @@
   "use strict";
 
   var LABEL = { swim: "수영", run: "러닝", golf: "골프·라켓", weight: "웨이트" };
+  var COLOR = { swim: "#0ea5e9", run: "#f59e0b", golf: "#10b981", weight: "#8b5cf6" };
   var LOAD = { swim: 0.50, run: 0.85, golf: 0.60, weight: 0.75 };
   var JOINT = { swim: "어깨·흉추", run: "무릎·발목", golf: "허리·회전", weight: "허리·전신" };
+  // 스탯 4칸용 — 종목별 성격(심폐·상체·하체·피로도, 0~3)
+  var TRAIT = {
+    swim: { cardio: 3, upper: 2, lower: 1, fatigue: 1.4 },
+    weight: { cardio: 1, upper: 2, lower: 2, fatigue: 2.0 },
+    run: { cardio: 3, upper: 0, lower: 2, fatigue: 2.0 },
+    golf: { cardio: 1, upper: 1, lower: 1, fatigue: 1.3 }
+  };
 
   var PAIR = {
     "swim|weight": {
@@ -51,15 +59,18 @@
   }
 
   /* 주간 세션을 1순위 중심으로 나눕니다. 2종목 65:35, 3종목 55:30:15 기준을
-     실제 세션 수에 맞춰 정수로 맞춥니다. 세션이 종목 수보다 적으면 1순위부터 채웁니다. */
-  function split(sessions, sports, main) {
+     실제 세션 수에 맞춰 정수로 맞춥니다. 세션이 종목 수보다 적으면 1순위부터 채웁니다.
+     equal=true면 1순위 없이 모두 같은 비중으로 나눕니다. */
+  function split(sessions, sports, main, equal) {
     var list = order(sports, main);
     if (!list.length) return [];
     var n = clamp(Math.round(sessions) || 3, 1, 5);
     var k = list.length;
     if (k === 1) return [{ key: list[0], label: label(list[0]), sessions: n, pct: 100 }];
 
-    var ratios = k === 2 ? [0.65, 0.35] : k === 3 ? [0.55, 0.30, 0.15] : [0.45, 0.25, 0.20, 0.10];
+    var ratios = equal
+      ? list.map(function () { return 1 / k; })
+      : (k === 2 ? [0.65, 0.35] : k === 3 ? [0.55, 0.30, 0.15] : [0.45, 0.25, 0.20, 0.10]);
     var alloc;
     if (n >= k) {
       var rest = n - k;
@@ -79,9 +90,77 @@
       }
     }
 
-    return list.map(function (key, i) {
-      return { key: key, label: label(key), sessions: alloc[i], pct: Math.round(alloc[i] / n * 100) };
+    var out = list.map(function (key, i) {
+      return { key: key, label: label(key), color: COLOR[key] || "#94a3b8", sessions: alloc[i], pct: Math.round(alloc[i] / n * 100) };
     });
+    // 퍼센트 합을 100으로 맞춥니다(반올림 오차는 가장 큰 몫에 붙입니다).
+    var sum = out.reduce(function (a, s) { return a + s.pct; }, 0);
+    if (out.length && sum !== 100) {
+      var big = 0;
+      out.forEach(function (s, i) { if (s.sessions > out[big].sessions) big = i; });
+      out[big].pct += 100 - sum;
+    }
+    return out;
+  }
+
+  /* 스탯 4칸 — 심폐·상체·하체·피로(0~3) */
+  function stats(o) {
+    o = o || {};
+    var list = order(o.sports || [], o.main);
+    var n = clamp(Math.round(o.sessions) || 3, 1, 5);
+    var sp = split(n, list, o.main, o.equal);
+    var w = 0, c = 0, u = 0, l = 0, f = 0;
+    if (!list.length) { w = 1; c = 1; u = 1; l = 1; f = 1; }
+    sp.forEach(function (s) {
+      var t = TRAIT[s.key] || TRAIT.golf;
+      var share = (s.sessions || 0) / Math.max(1, n);
+      w += share; c += t.cardio * share; u += t.upper * share; l += t.lower * share; f += t.fatigue * share;
+    });
+    if (w > 0) { c /= w; u /= w; l /= w; f /= w; }
+    var pri = (o.goal && o.goal.priority) || [];
+    var hit = function (arr) { return arr.some(function (k) { return pri.indexOf(k) >= 0; }); };
+    if (hit(["thigh", "glute", "ham", "midGlute"])) l = Math.min(3, l + 0.6);
+    if (hit(["shoulder", "lat", "lowTrap", "chest"])) u = Math.min(3, u + 0.6);
+    if (hit(["cardio"])) c = Math.min(3, c + 0.6);
+    var out = {
+      cardio: clamp(Math.round(c), 0, 3), upper: clamp(Math.round(u), 0, 3),
+      lower: clamp(Math.round(l), 0, 3), fatigue: clamp(Math.round(f), 0, 3)
+    };
+    out.fatigueWarn = (f >= 1.8) || (n >= 5 && list.length >= 2);
+    return out;
+  }
+
+  /* 요일 배정 — 넣은 요일 수에 맞춰 종목을 돌아가며 붙입니다. */
+  function dayAssign(days, sports, main, equal, rotate) {
+    var list = order(sports || [], main);
+    var active = (days || []).filter(function (d) { return Number(d.min) > 0; });
+    if (!active.length || !list.length) return [];
+    var sp = split(active.length, list, main, equal);
+    var pool = sp.map(function (s) { return { key: s.key, left: s.sessions }; });
+    var r = ((rotate || 0) % pool.length + pool.length) % pool.length;
+    if (r) pool = pool.slice(r).concat(pool.slice(0, r));
+    var seq = [];
+    while (seq.length < active.length) {
+      var moved = false;
+      for (var i = 0; i < pool.length && seq.length < active.length; i++) {
+        if (pool[i].left > 0) { seq.push(pool[i].key); pool[i].left--; moved = true; }
+      }
+      if (!moved) break;
+    }
+    while (seq.length < active.length) seq.push(list[0]);
+    return active.map(function (d, i) {
+      var min = Number(d.min) || 0;
+      return {
+        dow: d.dow, key: seq[i], label: label(seq[i]), color: COLOR[seq[i]] || "#94a3b8", min: min,
+        load: min >= 40 ? "강" : min >= 20 ? "중" : "가볍게"
+      };
+    });
+  }
+
+  function defaultDays(n) {
+    var sets = { 1: ["수"], 2: ["화", "금"], 3: ["월", "수", "금"], 4: ["월", "화", "목", "금"], 5: ["월", "화", "수", "목", "금"] };
+    var ks = sets[clamp(Math.round(n) || 3, 1, 5)] || sets[3];
+    return ks.map(function (d) { return { dow: d, min: 40 }; });
   }
 
   /* ---------- 시간 부족 해법 3종 ----------
@@ -118,9 +197,9 @@
     var odd = split(n, rotated, rotated[0]);
     out.push({
       id: "biweekly",
-      title: "격주 순환 (1·3주 / 2·4주)",
-      short: "4주에 두 종목 모두 같은 횟수",
-      detail: "주 " + n + "회는 그대로 두고, 4주를 두 블록으로 나눠 우선 종목을 번갈아 둡니다. 한 주에 다 넣으려다 둘 다 어중간해지는 문제를 없앱니다.",
+      title: "1주차·2주차 번갈아",
+      short: "두 주에 두 종목 모두 같은 횟수",
+      detail: "주 " + n + "회는 그대로 두고, 1주차와 2주차에 우선 종목을 바꿔 둡니다. 한 주에 다 넣으려다 둘 다 어중간해지는 문제를 없앱니다.",
       weekly: ["1·3주 — " + allocText(even), "2·4주 — " + allocText(odd)],
       monthly: ["1주 " + allocText(even), "2주 " + allocText(odd), "3주 " + allocText(even), "4주 " + allocText(odd)],
       effect: "4주 동안 " + even.filter(function (s) { return s.sessions > 0; }).map(function (s) {
@@ -285,8 +364,12 @@
 
   window.MultiSport = {
     LABEL: LABEL,
+    COLOR: COLOR,
     build: build,
     split: split,
+    stats: stats,
+    dayAssign: dayAssign,
+    defaultDays: defaultDays,
     solutions: solutions,
     RUN_SAFETY: RUN_SAFETY,
     splitLine: splitLine,

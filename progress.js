@@ -98,18 +98,21 @@
     var d = ofDate || new Date();
     var back = (d.getDay() + 6) % 7; // 월요일이 0
     var mon = new Date(d.getFullYear(), d.getMonth(), d.getDate() - back);
-    var has = {};
-    read().history.forEach(function (h) { if (h.date) has[h.date] = true; });
+    var byDate = {};
+    read().history.forEach(function (h) { if (h.date) byDate[h.date] = h; });
     var todayK = dayKey(d);
     var days = [];
     for (var i = 0; i < 7; i++) {
       var x = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + i);
       var k = dayKey(x);
+      var rec = byDate[k];
+      var sports = rec && Array.isArray(rec.sports) ? rec.sports.slice() : (rec && rec.sport && rec.sport !== "none" ? [rec.sport] : []);
       days.push({
         date: k,
         dow: DOW[x.getDay()],
         day: x.getDate(),
-        done: !!has[k],
+        done: !!byDate[k],
+        sports: sports,
         today: k === todayK,
         future: k > todayK
       });

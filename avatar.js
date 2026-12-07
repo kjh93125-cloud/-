@@ -78,12 +78,26 @@
     };
   }
 
-  function render(svg, p, faceUrl) {
+  function render(svg, p, faceUrl, opts) {
     var uniq = "av" + (svg.dataset.uid || (svg.dataset.uid = String(Math.random()).slice(2, 8)));
     var b = build(p);
     var headShift = clamp(((p.cva || 48) - 50) * 0.045, -0.6, 0.6);
     var headY = 6.0;
     var face = "";
+
+    // 겹쳐 보기용 — 지금 체형은 흐린 회색 점선 윤곽으로만 그립니다.
+    if (opts && opts.ghost) {
+      svg.innerHTML =
+        '<ellipse cx="50" cy="96.6" rx="' + f(b.sh * 1.2) + '" ry="1.1" fill="rgba(16,24,40,.06)"/>' +
+        '<path d="' + b.armL + '" fill="none" stroke="#aeb9c6" stroke-width="' + f(b.armW * 0.82) + '" stroke-linecap="round" stroke-dasharray="2 1.7"/>' +
+        '<path d="' + b.armR + '" fill="none" stroke="#aeb9c6" stroke-width="' + f(b.armW * 0.82) + '" stroke-linecap="round" stroke-dasharray="2 1.7"/>' +
+        '<path d="' + b.legL + '" fill="#e7ecf2" stroke="#a9b6c5" stroke-width="0.55" stroke-dasharray="2 1.8"/>' +
+        '<path d="' + b.legR + '" fill="#e7ecf2" stroke="#a9b6c5" stroke-width="0.55" stroke-dasharray="2 1.8"/>' +
+        '<path d="' + b.torso + '" fill="#eef2f7" stroke="#a9b6c5" stroke-width="0.6" stroke-dasharray="2 1.8"/>' +
+        '<path d="' + b.shorts + '" fill="#dde4ec" stroke="#a9b6c5" stroke-width="0.5" stroke-dasharray="2 1.8"/>' +
+        '<circle cx="' + f(50 + headShift) + '" cy="' + headY + '" r="3.9" fill="#e7ecf2" stroke="#a9b6c5" stroke-width="0.5" stroke-dasharray="2 1.8"/>';
+      return;
+    }
 
     if (faceUrl) {
       face =
@@ -147,5 +161,5 @@
     raf = requestAnimationFrame(step);
   }
 
-  window.Avatar = { render: render, morph: morph, mix: mix };
+  window.Avatar = { render: render, morph: morph, mix: mix, build: build };
 })();

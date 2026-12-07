@@ -743,3 +743,366 @@ body.resting .toast { bottom: 158px; }
   .shape-card .fig-box { width: 84px; height: 132px; }
   .shape-card b { font-size: 11px; }
 }
+
+/* ============================================================
+   v0.2.0 — 시각화 · 글다이어트 · 유동 스케줄 · 원터치 필터
+   ============================================================ */
+
+/* ---------- STEP 1 · 완료 예시 미니 프리뷰 ---------- */
+.mini-preview { background: linear-gradient(180deg, #f7fdfc, #fff); }
+.mp-figs { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 12px 0 10px; }
+.mp-fig { display: grid; justify-items: center; gap: 4px; width: 96px; }
+.mp-fig svg {
+  width: 96px; height: 148px; display: block;
+  background: radial-gradient(90% 70% at 50% 0%, #f0faf8 0%, #f5f8fa 100%);
+  border: 1px solid var(--line); border-radius: 14px;
+}
+.mp-fig span { font-size: 11px; font-weight: 800; color: var(--sub); }
+.mp-arrow { font-size: 20px; font-weight: 800; color: var(--brand-2); }
+.mp-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.mp-stats div { background: #fff; border: 1px solid var(--line); border-radius: 11px; padding: 8px 6px; text-align: center; }
+.mp-stats span { display: block; font-size: 10px; color: var(--sub); font-weight: 700; }
+.mp-stats b { display: block; margin-top: 2px; font-size: 12.5px; }
+.mp-stats b.down { color: #0f766e; }
+.mp-stats b.up { color: #1d4ed8; }
+
+/* ---------- STEP 1 · 작은 스위치 · 순서 지정 ---------- */
+.switch.mini-switch { width: 44px; height: 26px; }
+.switch.mini-switch span::after { width: 20px; height: 20px; }
+.switch.mini-switch input:checked + span::after { transform: translateX(18px); }
+.order-box { display: grid; gap: 6px; margin-top: 10px; }
+.order-row {
+  display: flex; align-items: center; gap: 8px;
+  border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; background: #fafcfe;
+}
+.order-row b { flex: 1; font-size: 13px; }
+.order-n { font-size: 11px; font-weight: 800; color: var(--brand); }
+.order-btns { display: flex; gap: 4px; }
+.order-btns button {
+  width: 30px; height: 30px; border-radius: 9px; border: 1px solid var(--line-strong);
+  background: #fff; color: var(--ink-2); font-size: 13px; font-weight: 800; line-height: 1;
+}
+.order-btns button:disabled { opacity: .35; }
+
+/* ---------- STEP 1 · 스케줄 유동 ---------- */
+.segmented.two .seg { font-size: 13px; padding: 11px 6px; }
+.week-rows { display: grid; gap: 6px; }
+.week-row { display: flex; align-items: center; gap: 8px; }
+.week-row > b { width: 18px; flex: 0 0 auto; font-size: 12.5px; text-align: center; }
+.week-row .chips { flex: 1 1 auto; gap: 4px; min-width: 0; }
+.week-row input {
+  width: 58px; flex: 0 0 auto; padding: 8px 4px; text-align: center;
+  font-size: 13px; border-radius: 9px;
+}
+.chip.mini { padding: 6px 9px; font-size: 11.5px; border-radius: 999px; }
+.wk-row { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.week-plan { margin-top: 10px; }
+.week-chips { display: grid; gap: 6px; margin-top: 10px; }
+.wk-k { font-size: 11px; font-weight: 800; color: var(--sub); }
+.wk-chip {
+  display: inline-flex; align-items: baseline; gap: 3px;
+  font-size: 11.5px; font-weight: 700; color: var(--ink-2);
+  background: #fff; border: 1px solid var(--line);
+  border-left: 4px solid var(--c, #94a3b8); border-radius: 9px; padding: 5px 8px;
+}
+.wk-chip b { font-size: 11px; color: var(--brand-ink); }
+.wk-chip i { font-style: normal; font-size: 9.5px; color: var(--sub); }
+.wk-chip small { font-size: 9.5px; color: var(--sub); }
+
+/* ---------- STEP 2 · 4컷 애니메이션 · 좋은 예/나쁜 예 ---------- */
+.shoot4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 12px 0 14px; }
+.shot {
+  display: grid; justify-items: center; gap: 3px; text-align: center;
+  background: #f8fafc; border: 1px solid var(--line); border-radius: 12px; padding: 7px 3px 8px;
+}
+.shot svg { width: 100%; height: 78px; display: block; }
+.shot b { font-size: 10.5px; font-weight: 800; line-height: 1.25; }
+.shot span { font-size: 9.5px; color: var(--sub); line-height: 1.3; }
+.shot-phone { transform-origin: 40px 66px; animation: shotPhone 3.4s ease-in-out infinite; }
+@keyframes shotPhone { 0%, 12% { transform: rotate(-14deg); } 45%, 100% { transform: rotate(0deg); } }
+.shot-frame { animation: shotFrame 2.6s ease-in-out infinite; }
+@keyframes shotFrame { 0%, 100% { stroke-dashoffset: 0; opacity: .55; } 50% { stroke-dashoffset: -14; opacity: 1; } }
+.shot-arc { stroke-dasharray: 40 80; animation: shotArc 2.8s linear infinite; }
+@keyframes shotArc { from { stroke-dashoffset: 40; } to { stroke-dashoffset: -80; } }
+.shot-turn { transform-origin: 40px 48px; animation: shotTurn 4.4s linear infinite; }
+@keyframes shotTurn { from { transform: rotateY(0deg); } to { transform: rotateY(360deg); } }
+.shot-check { stroke-dasharray: 34; animation: shotCheck 3s ease-in-out infinite; }
+@keyframes shotCheck { 0%, 30% { stroke-dashoffset: 34; } 55%, 100% { stroke-dashoffset: 0; } }
+
+.goodbad { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 4px; }
+.gb {
+  display: grid; justify-items: center; gap: 3px; text-align: center;
+  border: 1.5px solid var(--line); border-radius: 14px; padding: 8px 6px 9px; background: #fff;
+}
+.gb svg { width: 78px; height: 98px; display: block; border-radius: 10px; }
+.gb.bad { border-color: #f3c9c4; background: #fff8f7; }
+.gb.good { border-color: #bfe6df; background: #f6fdfb; }
+.gb-tag { font-size: 11px; font-weight: 800; }
+.gb-tag.bad { color: #b42318; }
+.gb-tag.good { color: var(--ok); }
+.gb-cap { font-size: 11px; color: var(--sub); }
+
+/* ---------- 아코디언 (글다이어트) ---------- */
+.acc { border-top: 1px dashed var(--line); margin-top: 12px; padding-top: 10px; }
+.acc > summary {
+  list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-size: 12.5px; font-weight: 800; color: var(--brand-ink);
+}
+.acc > summary::-webkit-details-marker { display: none; }
+.acc .acc-ic { font-size: 11px; color: var(--sub); transition: transform .2s; }
+.acc[open] > summary .acc-ic { transform: rotate(180deg); }
+.acc-body { margin-top: 10px; }
+.acc-body > :first-child { margin-top: 0; }
+
+/* ---------- 촬영 건너뛰기 · 2단계 마법사 ---------- */
+.wizard-card { border: 1.5px solid #bfe6df; background: linear-gradient(180deg, #f7fdfc, #fff); }
+.wiz-step { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.wiz-n {
+  width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--brand); color: #fff; font-size: 11px; font-weight: 800;
+}
+.wiz-k { font-size: 11px; font-weight: 800; letter-spacing: .06em; color: var(--brand); }
+.wiz-of { margin-left: auto; font-size: 11px; font-weight: 700; color: var(--sub); }
+.shape-card { position: relative; }
+.shape-check {
+  position: absolute; top: 8px; right: 8px; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--brand); color: #fff; font-size: 12px; font-weight: 800;
+  display: grid; place-items: center; box-shadow: 0 4px 10px rgba(15,118,110,.28);
+}
+.wiz-foot { display: grid; gap: 8px; margin-top: 12px; }
+.wiz-pick { font-size: 12px; color: var(--sub); text-align: center; }
+.wiz-pick b { color: var(--brand-ink); }
+.wiz-goals { display: grid; gap: 7px; margin: 12px 0 0; }
+.wiz-goal {
+  position: relative; display: flex; align-items: center; gap: 10px; text-align: left;
+  width: 100%; border: 1.5px solid var(--line); border-radius: 14px; background: #fff; padding: 9px 10px;
+}
+.wiz-goal.sel { border-color: var(--brand); background: #f2fbf9; box-shadow: 0 6px 18px rgba(15,118,110,.10); }
+.wiz-pair { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; }
+.wf {
+  display: block; width: 40px; height: 62px; border-radius: 9px; overflow: hidden;
+  background: radial-gradient(90% 70% at 50% 0%, #eefaf8 0%, #f4f8fa 100%); border: 1px solid var(--line);
+}
+.wf.next { border-color: #bfe6df; background: radial-gradient(90% 70% at 50% 0%, #e6f7f4 0%, #f2fbf9 100%); }
+.wf svg { width: 100%; height: 100%; display: block; }
+.wiz-arrow { font-size: 11px; color: var(--sub); }
+.wiz-body { flex: 1 1 auto; min-width: 0; display: grid; gap: 1px; }
+.wiz-body b { font-size: 13px; }
+.wiz-body em { font-style: normal; font-size: 10.5px; font-weight: 700; color: var(--brand); }
+.wiz-delta { font-size: 10.5px; color: var(--sub); line-height: 1.35; }
+
+/* ---------- STEP 4·5 · 비중 바 · 스탯 4칸 ---------- */
+.mix-title { margin: 12px 0 6px; font-size: 11px; font-weight: 800; color: var(--sub); letter-spacing: .04em; }
+.mix-bar { display: flex; height: 16px; border-radius: 999px; overflow: hidden; background: #edf1f5; }
+.mix-bar span { display: block; height: 100%; transition: width .3s ease; }
+.mix-legend { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 7px; font-size: 11.5px; color: var(--ink-2); }
+.mix-legend span { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; }
+.mix-legend i { width: 9px; height: 9px; border-radius: 3px; display: inline-block; }
+.mix-legend b { font-size: 12px; }
+.mix-legend em { font-style: normal; font-size: 10px; color: var(--sub); font-weight: 600; }
+.stat4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 12px; }
+.stat { background: var(--bg-soft); border: 1px solid var(--line); border-radius: 12px; padding: 8px 4px; text-align: center; }
+.stat .k { display: block; font-size: 10px; font-weight: 700; color: var(--sub); }
+.stat .v { display: block; margin-top: 3px; font-size: 12.5px; font-weight: 800; letter-spacing: -.02em; }
+.stat .v .up { color: var(--brand); letter-spacing: -1px; }
+.stat .v .dim { color: #b6c0cc; }
+.stat.warn { background: var(--warn-bg); border-color: #f7d9a0; }
+.stat.warn .v { color: var(--warn); }
+.today-do {
+  display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap;
+  margin-top: 12px; padding: 10px 12px; border-radius: 12px;
+  background: #f2fbf9; border: 1px solid #cdece6;
+  font-size: 12px; line-height: 1.5; color: var(--ink-2);
+}
+.today-do b { font-size: 11px; color: var(--brand-ink); flex: 0 0 auto; }
+.today-do span { flex: 1 1 180px; min-width: 0; }
+
+/* ---------- STEP 5 · 오늘 원터치 카드 ---------- */
+.today-card { background: linear-gradient(180deg, #f7fdfc, #fff); }
+.filter-chips { margin-top: 10px; }
+.cond-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
+.cond-row .chip { padding: 9px 4px; font-size: 12.5px; text-align: center; }
+.switch-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.switch-row-k { font-size: 11px; font-weight: 800; color: var(--ink-2); }
+.switch-row .chip.active { background: var(--brand); border-color: var(--brand); color: #fff; }
+.today-line {
+  margin: 12px 0 0; padding: 11px 12px; border-radius: 12px;
+  background: var(--bg-soft); border: 1px solid var(--line);
+  font-size: 12.5px; line-height: 1.55; color: var(--ink-2);
+}
+.today-line b { font-size: 11px; color: var(--brand-ink); margin-right: 4px; }
+.today-line em { font-style: normal; font-size: 10.5px; color: var(--sub); }
+
+/* ---------- STEP 5 · 겹쳐 보기 / 나란히 비교 ---------- */
+.segmented.compact { width: auto; flex: 0 0 auto; }
+.segmented.compact .seg { font-size: 11px; padding: 7px 8px; border-radius: 9px; }
+.ba-stage {
+  position: relative; margin-top: 12px; height: 264px; border-radius: 16px; overflow: hidden;
+  background: radial-gradient(90% 70% at 50% 0%, #eefaf8 0%, #f6fafb 60%, #eef3f7 100%);
+  border: 1px solid var(--line);
+}
+.ba-stage svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.ba-ghost { opacity: .95; }
+.ba-solid { filter: drop-shadow(0 8px 18px rgba(15,118,110,.14)); }
+.ba-badges { position: absolute; inset: 0; pointer-events: none; }
+.ba-badge {
+  position: absolute; display: inline-flex; align-items: center; gap: 4px;
+  padding: 5px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 800;
+  background: rgba(255,255,255,.94); color: var(--ink-2);
+  border: 1px solid var(--line-strong); box-shadow: 0 4px 12px rgba(16,24,40,.12);
+}
+.ba-badge b { font-size: 11.5px; color: var(--brand-ink); }
+.ba-badge.s { left: 8px; top: 15%; }
+.ba-badge.w { right: 8px; top: 32%; }
+.ba-badge.h { left: 8px; top: 46%; }
+.ba-badge.w b { color: #0f766e; }
+.ba-badge.keep { opacity: .7; }
+.ba-badge.keep b { color: var(--sub); }
+.ba-side { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.ba-fig {
+  display: grid; justify-items: center; gap: 4px; padding: 8px 4px 6px;
+  background: radial-gradient(90% 70% at 50% 0%, #eefaf8 0%, #f4f8fa 100%);
+  border: 1px solid var(--line); border-radius: 14px;
+}
+.ba-fig svg { width: 100%; height: 230px; display: block; }
+.ba-fig span { font-size: 11px; font-weight: 800; color: var(--sub); }
+
+@media (max-width: 359px) {
+  .shoot4 { gap: 4px; }
+  .shot svg { height: 66px; }
+  .shot b { font-size: 9.5px; }
+  .stat4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shot * { animation: none !important; }
+}
+
+/* ============================================================
+   v0.2.0 — 온보딩 3단계 + 하단 탭 5개 앱 셸
+   ============================================================ */
+html { scroll-padding-bottom: 160px; }
+.app { padding-bottom: 152px; }
+
+.onb-screen { display: none; animation: fade .24s ease both; }
+.onb-screen.active { display: block; }
+.tabpane { display: none; animation: fade .22s ease both; }
+.tabpane.active { display: block; }
+.tabpane > .card:last-child { margin-bottom: 10px; }
+
+/* 하단 탭바 */
+.tabbar {
+  position: fixed; left: 50%; transform: translateX(-50%); bottom: 0; z-index: 55;
+  width: 100%; max-width: var(--maxw);
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px;
+  padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+  background: rgba(255, 255, 255, .96);
+  backdrop-filter: saturate(180%) blur(16px);
+  -webkit-backdrop-filter: saturate(180%) blur(16px);
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -6px 24px rgba(16, 24, 40, .07);
+}
+.tabbar[hidden] { display: none !important; }
+.tab {
+  display: grid; justify-items: center; gap: 2px; min-width: 0;
+  border: 0; background: transparent; color: var(--sub);
+  padding: 6px 2px 5px; border-radius: 12px;
+}
+.tab-ic { font-size: 17px; line-height: 1; }
+.tab-k { font-size: 10px; font-weight: 800; letter-spacing: -.02em; white-space: nowrap; }
+.tab.active { color: var(--brand); background: #effaf8; }
+.tab.active .tab-k { color: var(--brand-ink); }
+
+body.app-mode .rest-bar { bottom: 76px; }
+body.app-mode .toast { bottom: 88px; }
+body.app-mode.resting .toast { bottom: 142px; }
+
+/* 프라이버시 뱃지 */
+.privacy-badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  margin: 0 0 14px; padding: 8px 12px; border-radius: 999px;
+  background: var(--ok-bg); border: 1px solid #bfe9d6; color: #055c36;
+  font-size: 11.5px; font-weight: 800;
+}
+
+/* 오늘 자극 부위 미니 실루엣 */
+.muscle-row {
+  display: flex; align-items: center; gap: 12px; margin-top: 12px;
+  background: var(--bg-soft); border: 1px solid var(--line);
+  border-radius: 14px; padding: 8px 10px;
+}
+.muscle-map { width: 52px; height: 86px; flex: 0 0 auto; }
+.mm { fill: #e3e9f0; stroke: #fff; stroke-width: .6; transition: fill .2s; }
+.mm.head { fill: #cbd5e1; }
+.mm.upper.on { fill: #f59e0b; }
+.mm.lower.on { fill: #0ea5e9; }
+.mm.core.on { fill: #10b981; }
+.muscle-legend { display: flex; flex-wrap: wrap; gap: 5px; }
+.ml {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 10.5px; font-weight: 800; color: var(--sub);
+  border: 1px solid var(--line); border-radius: 999px; padding: 4px 7px; background: #fff;
+}
+.ml i { width: 8px; height: 8px; border-radius: 3px; background: #dfe5ec; }
+.ml.on { color: var(--ink); }
+.ml.upper.on i { background: #f59e0b; }
+.ml.lower.on i { background: #0ea5e9; }
+.ml.core.on i { background: #10b981; }
+.ml.full { border-style: dashed; }
+.ml.full.on { background: #f5f3ff; border-color: #c4b5fd; color: #5b21b6; }
+
+/* 게임 스탯창 */
+.gw-row { display: grid; grid-template-columns: 62px 1fr 54px; align-items: center; gap: 8px; margin-top: 8px; }
+.gw-k { font-size: 11.5px; font-weight: 800; color: var(--ink-2); }
+.gw-bar { display: flex; gap: 3px; }
+.gw-bar i { flex: 1; height: 10px; border-radius: 4px; background: #edf1f5; }
+.gw-bar i.on { background: linear-gradient(90deg, var(--brand-2), var(--brand)); }
+.gw-row.warn .gw-bar i.on { background: linear-gradient(90deg, #fbbf24, #f59e0b); }
+.gw-v { font-size: 11.5px; font-weight: 800; color: var(--brand); text-align: right; letter-spacing: -1px; }
+.gw-nums { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 12px; }
+.gw-nums div { background: var(--bg-soft); border-radius: 10px; padding: 8px 10px; }
+.gw-nums span { display: block; font-size: 10px; color: var(--sub); font-weight: 700; }
+.gw-nums b { font-size: 13px; }
+.gw-nums b.down { color: #0f766e; }
+.gw-nums b.up { color: #b45309; }
+.gw-nums b.keep { color: var(--sub); }
+
+/* ZOZOFIT식 변화 색상: 감소=민트, 증가=주황, 목표 도달=초록 */
+.ba-badge.down b { color: #0f766e; }
+.ba-badge.up b { color: #b45309; }
+.ba-badge.done { border-color: #bfe9d6; background: #f3fdf7; }
+.ba-badge.done b { color: #067647; }
+.ba-badge.keep b { color: var(--sub); }
+.ba-key { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; font-size: 10px; color: var(--sub); }
+.ba-key i { width: 8px; height: 8px; border-radius: 3px; display: inline-block; margin-left: 4px; }
+.ba-key .k-down { background: #0f766e; }
+.ba-key .k-up { background: #f59e0b; }
+.ba-key .k-done { background: #067647; }
+
+/* 출석 도장 — 종목 색/아이콘 */
+.att-day.s-swim.done { border-color: #bae6fd; background: #eff9ff; color: #0b5c86; }
+.att-day.s-swim.done .dot { border-color: #0ea5e9; background: #0ea5e9; }
+.att-day.s-run.done { border-color: #fde68a; background: #fffbeb; color: #92400e; }
+.att-day.s-run.done .dot { border-color: #f59e0b; background: #f59e0b; }
+.att-day.s-weight.done { border-color: #ddd6fe; background: #f7f5ff; color: #5b21b6; }
+.att-day.s-weight.done .dot { border-color: #8b5cf6; background: #8b5cf6; }
+.att-day.s-golf.done { border-color: #bfe9d6; background: #f2fdf7; color: #046c4e; }
+.att-day.s-golf.done .dot { border-color: #10b981; background: #10b981; }
+.att-day .dot { font-size: 11px; }
+
+@media (max-width: 359px) {
+  .tab-k { font-size: 9px; }
+  .tab-ic { font-size: 16px; }
+  .gw-nums { grid-template-columns: 1fr; }
+}
+@media (min-width: 900px) {
+  .app { padding-bottom: 160px; }
+  .tabbar { padding-bottom: 8px; }
+}
+
+/* v0.2.0 — 앱 모드/BA 보조 */
+body.app-mode .progress { display: none; }
+#shapePick, #onbGoal { scroll-margin-top: 78px; }
+.ba-badges-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.ba-badges-row .ba-badge { position: static; }
+.ba-ghost path, .ba-ghost circle { stroke-width: .75; }

@@ -485,6 +485,74 @@
     return null;
   }
 
+  /* ---------- 오늘 조정: 컨디션 · 부위 조심 ----------
+     피곤함은 세트·항목을 줄인 회복 버전, 몸이 풀렸으면 +1세트.
+     부위 조심은 해당 관절을 쓰는 동작을 같은 환경에서 할 수 있는 대체 동작으로 바꿉니다. */
+  function adjustSets(detail, mode) {
+    var s = String(detail || "");
+    var m = /^(\d+)\s*([×xX])\s*(.+)$/.exec(s);
+    if (m) {
+      var n = Number(m[1]);
+      var nn = mode === "down" ? Math.max(1, Math.round(n * 0.7)) : Math.min(8, n + 1);
+      return nn + "×" + m[3];
+    }
+    if (/^(\d+)\s*분/.test(s)) {
+      return s.replace(/^(\d+)\s*분/, function (all, d) {
+        var v = Number(d);
+        return (mode === "down" ? Math.max(3, Math.round(v * 0.7)) : Math.min(90, v + 5)) + "분";
+      });
+    }
+    if (/^(\d+)\s*회/.test(s)) {
+      return s.replace(/^(\d+)\s*회/, function (all, d) {
+        var v = Number(d);
+        return (mode === "down" ? Math.max(1, v - 1) : v + 1) + "회";
+      });
+    }
+    return s;
+  }
+
+  var JOINT_PAT = {
+    shoulder: /레터럴|사이드 레이즈|프레스|푸시업|딥스|풀업|매달리기|Y 레이즈|자유형|풀부이/,
+    knee: /스쿼트|런지|레그프레스|레그컬|스텝업|계단 오르|조깅|달리기|스플릿/,
+    waist: /데드리프트|굿모닝|챕|스윙|크런치|윗몸/,
+    rot: /흉추 회전/
+  };
+  var SAFE_ALT = {
+    shoulder: {
+      home: { name: "월 슬라이드", detail: "2×10 · 어깨가 아픈 범위는 피해서" },
+      gym: { name: "케이블 로우(가벼운)", detail: "2×12 · 어깨를 앞으로 밀지 않기" },
+      pool: { name: "보드 발차기 25m", detail: "2회 · 팔은 보드에 가볍게" },
+      outdoor: { name: "월 슬라이드", detail: "2×10 · 벽에 등 대고" }
+    },
+    knee: {
+      home: { name: "힙 브리지", detail: "2×12 · 무릎 굽힘은 짧게" },
+      gym: { name: "힙쓰러스트", detail: "2×10 · 무릎은 고정" },
+      pool: { name: "데크 힙 브리지", detail: "2×12 · 매트에서" },
+      outdoor: { name: "바닥 힙 브리지", detail: "2×12 · 발뒤꿈치로 밀기" }
+    },
+    waist: {
+      home: { name: "버드독", detail: "2×8/쪽 · 허리 중립 유지" },
+      gym: { name: "팔로프 프레스(가벼운)", detail: "2×10/쪽 · 몸통 고정" },
+      pool: { name: "데크 플랭크", detail: "2×20초 · 몸통 일직선" },
+      outdoor: { name: "버드독", detail: "2×8/쪽 · 허리 중립 유지" }
+    }
+  };
+
+  function safeItem(it, joints, env) {
+    if (!joints || !joints.length) return it;
+    var name = it.name || "";
+    for (var i = 0; i < joints.length; i++) {
+      var j = joints[i];
+      var re = JOINT_PAT[j];
+      if (re && re.test(name)) {
+        var alt = (SAFE_ALT[j] && (SAFE_ALT[j][env] || SAFE_ALT[j].home)) || null;
+        if (!alt) continue;
+        return { name: alt.name, detail: alt.detail, reps: alt.detail.split(" · ")[0], site: it.site, env: env, safe: j };
+      }
+    }
+    return it;
+  }
+
   function dailyItems(envs, level, candidate, sport, max) {
     var lvl = LEVEL_IDX[level] == null ? 1 : LEVEL_IDX[level];
     var items = [];
@@ -536,7 +604,8 @@
     return items.slice(0, max || 5);
   }
 
-  function buildSession(envs, level, candidate, sport, minutes) {
+  function buildSession(envs, level, candidate, sport, minutes, opts) {
+    opts = opts || {};
     var plan = allocPlan(minutes);
     var sports = Array.isArray(sport) ? sport : (sport && sport !== "none" ? [sport] : []);
     var mainSport = sports[0] || "none";
@@ -586,6 +655,7 @@
 
     // 4) 본운동 — 남은 시간을 종목 수로 나눠 항목별 세트를 맞춥니다.
     var count = mainItemCount(plan.main);
+    if (opts.condition === "tired") count = Math.max(1, count - 1);
     var picked = dailyItems(envs, level, candidate, sport, count).slice(0, count);
     if (!picked.length) {
       picked = [{ name: "맨몸 스쿼트", rep: "2×10", cue: "무릎이 발끝 방향", detail: "2×10 · 무릎이 발끝 방향", env: first }];
@@ -596,13 +666,26 @@
       var cue = it.cue || String(it.detail || "").split(" · ").slice(1).join(" · ");
       return { name: it.name, detail: rep + (cue ? " · " + cue : ""), reps: rep, site: it.site, env: it.env };
     });
+    if (opts.condition === "tired") {
+      mainItems = mainItems.map(function (it) {
+        return { name: it.name, detail: adjustSets(it.detail, "down"), reps: adjustSets(it.reps || "", "down"), site: it.site, env: it.env };
+      });
+    }
+    if (opts.boost) {
+      mainItems = mainItems.map(function (it) {
+        return { name: it.name, detail: adjustSets(it.detail, "up"), reps: adjustSets(it.reps || "", "up"), site: it.site, env: it.env };
+      });
+    }
+    var mainTip = plan.short
+      ? "10~15분은 핵심 동작만 남긴 컴팩트 세트입니다. 세트를 늘리기보다 자세와 호흡을 먼저 지키세요."
+      : plan.target >= 60
+        ? "시간이 길어 종목 수를 늘렸습니다. 종목 사이 휴식은 60~90초로 두고, 마지막 5분은 가벼운 유산소로 정리해도 됩니다."
+        : "";
+    if (opts.condition === "tired") mainTip = "피곤한 날 버전 — 세트와 항목을 줄인 회복 루틴입니다. 10분만 해도 기록으로 남습니다.";
+    if (opts.boost) mainTip = "몸이 풀린 날 버전 — 기본 세트에서 +1세트로 올렸습니다. 자세가 무너지면 원래대로 낮추세요.";
     groups.push({
       key: "main", n: ++n, title: "본운동", time: plan.main + "분",
-      tip: plan.short
-        ? "10~15분은 핵심 동작만 남긴 컴팩트 세트입니다. 세트를 늘리기보다 자세와 호흡을 먼저 지키세요."
-        : plan.target >= 60
-          ? "시간이 길어 종목 수를 늘렸습니다. 종목 사이 휴식은 60~90초로 두고, 마지막 5분은 가벼운 유산소로 정리해도 됩니다."
-          : "",
+      tip: mainTip,
       items: mainItems
     });
 
@@ -669,7 +752,15 @@
     var s1Period = lvl === 0 ? "1~3주" : lvl === 2 || lvl === 3 ? "1주" : "1~2주";
 
     // 세션 환경을 먼저 정하고, Stage 1 문구도 같은 환경 기준으로 씁니다.
-    var session = buildSession(envs, level, candidate || { priority: ["core"] }, sports, state.sessionMin);
+    var session = buildSession(envs, level, candidate || { priority: ["core"] }, sports, state.sessionMin, {
+      condition: opts.condition || "ok",
+      boost: !!opts.boost
+    });
+    if (opts.joints && opts.joints.length) {
+      session.groups.forEach(function (g) {
+        g.items = g.items.map(function (it) { return safeItem(it, opts.joints, session.env); });
+      });
+    }
     var stageEnvs = session.env ? [session.env].concat(envs.filter(function (e) { return e !== session.env; })) : envs;
 
     var stages = [
@@ -735,6 +826,9 @@
 
     return {
       dup: dup,
+      condition: opts.condition || "ok",
+      joints: (opts.joints || []).slice(),
+      boost: !!opts.boost,
       envLabel: envShort,
       levelLabel: LEVEL_LABEL[level],
       plan: session.plan,

@@ -10,6 +10,8 @@
   var CAP12 = { waist: CFG.caps.waist, shoulder: CFG.caps.shoulder, hip: CFG.caps.hip };
   var CAPABS = { waist: 0.10, shoulder: 0.018, hip: 0.040 };
 
+  var DAYS = ["월", "화", "수", "목", "금", "토", "일"];
+
   var S = {
     step: 1,
     gender: "male", height: 175, weight: 72, sport: "none", sports: [], sportMain: "none", sessions: 3,
@@ -27,7 +29,13 @@
     plan: null,
     dup: false, multiSolution: "auto",
     custom: { open: false, rows: [], review: null, started: false, done: false, perf: "same", cond: "ok", note: "" },
-    profileDone: false, scanDone: false, questDone: false
+    profileDone: false, scanDone: false, questDone: false,
+    scheduleMode: "fixed", schedule: { "월": 0, "화": 0, "수": 0, "목": 0, "금": 0, "토": 0, "일": 0 },
+    equalSplit: false, sportsOrder: [], orderOpen: false,
+    filterSport: "all", condition: "ok", boost: false, homeOnly: false, joints: [],
+    baMode: "side",
+    wizard: { stage: "now", nowId: null, goalId: null, rec: null, params: null },
+    boundWizard: false, boundToday: false
   };
 
   function $(id) { return document.getElementById(id); }
@@ -39,8 +47,29 @@
     return {
       gender: S.gender, height: S.height, weight: S.weight, bmi: bmi(),
       sport: S.sport, sports: S.sports.slice(), sportMain: S.sportMain, sessions: S.sessions, level: S.level,
-      envs: S.envs.slice(), selfState: S.selfState, sessionMin: S.sessionMin
+      envs: S.envs.slice(), selfState: S.selfState, sessionMin: S.sessionMin,
+      equalSplit: S.equalSplit, schedule: S.schedule, scheduleMode: S.scheduleMode
     };
+  }
+
+  function orderedSports() {
+    var out = [];
+    S.sportsOrder.forEach(function (k) { if (S.sports.indexOf(k) >= 0 && out.indexOf(k) < 0) out.push(k); });
+    S.sports.forEach(function (k) { if (out.indexOf(k) < 0) out.push(k); });
+    return out;
+  }
+
+  function syncOrder() {
+    var ord = orderedSports();
+    S.sportsOrder = ord;
+    S.sports = ord.slice();
+    if (!ord.length) S.sportMain = "none";
+    else if (ord.indexOf(S.sportMain) < 0) S.sportMain = ord[0];
+    S.sport = S.sportMain;
+  }
+
+  function activeSchedule() {
+    return DAYS.map(function (d) { return { dow: d, min: Number(S.schedule[d] || 0) }; });
   }
 
   var toastTimer = null;
@@ -52,62 +81,175 @@
     toastTimer = setTimeout(function () { t.classList.remove("show"); }, 2400);
   }
 
-  /* ================= 상태 표시 ================= */
-  function goStep(n) {
-    S.step = n;
-    qsa(".step").forEach(function (el) {
-      el.classList.toggle("active", Number(el.dataset.step) === n);
+  /* ================= 화면 이동 =================
+     온보딩(1→2→2b→3)과 메인 앱(하단 탭 5개)을 나눠 보여 줍니다. */
+  var ONB_KEY = "fitplace.bodyscan.onboard.v2";
+
+  function goOnb(n) {
+    var key = String(n);
+    S.onb = key;
+    $("onboarding").hidden = false;
+    $("mainApp").hidden = true;
+    $("onbBar").hidden = false;
+    $("tabbar").hidden = true;
+    $("stepCount").hidden = false;
+    $("btnReset").hidden = false;
+    document.body.classList.remove("app-mode");
+    qsa(".onb-screen").forEach(function (el) {
+      el.classList.toggle("active", el.dataset.onb === key);
     });
-    $("stepCount").textContent = n + " / 6";
-    $("progressFill").style.width = (n / 6 * 100).toFixed(2) + "%";
+    var shown = key === "1" ? 1 : key === "3" ? 3 : 2;
+    $("stepCount").textContent = shown + " / 3";
+    $("progressFill").style.width = (shown / 3 * 100).toFixed(1) + "%";
+    if (key === "2") onEnterStep2();
+    if (key === "3") renderGoalPicker();
     refreshCTA();
     try { window.scrollTo({ top: 0, behavior: "auto" }); } catch (e) { window.scrollTo(0, 0); }
-    if (n === 2) onEnterStep2();
-    if (n === 3 && !S.scanRun && S.source && S.source !== "skip") runScan(S.source);
-    if (n === 4) renderStep4();
-    if (n === 5) renderStep5();
-    if (n === 6) renderStep6();
   }
 
   function refreshCTA() {
+    if ($("onbBar").hidden) return;
     var b = $("ctaMain"), back = $("ctaBack"), hint = $("ctaHint");
-    back.style.display = S.step > 1 ? "" : "none";
-    back.disabled = false;
+    var key = S.onb || "1";
+    back.style.display = key === "1" ? "none" : "";
     b.disabled = false;
-    var label = "";
-    switch (S.step) {
-      case 1:
-        label = "다음: 촬영 가이드";
-        b.disabled = !S.consent;
-        hint.textContent = S.consent ? "" : "개인정보 안내에 동의하면 다음으로 넘어갑니다.";
-        break;
-      case 2:
-        label = "분석 시작";
-        b.disabled = !S.files.length;
-        hint.textContent = S.files.length
-          ? (S.files[0].type.indexOf("video") === 0 ? "영상 1개로 5각도를 자동 선별합니다." : "사진에서 5각도를 자동 선별합니다.")
-          : "영상·사진을 올리거나, 촬영 없이 바로 시작할 수 있습니다.";
-        break;
-      case 3:
-        label = "기록 보기";
-        b.disabled = S.scanBusy || !S.scan;
-        hint.textContent = S.scanBusy ? "분석 중입니다. 이 화면을 닫지 마세요." : "분석 결과를 확인하세요.";
-        break;
-      case 4:
-        label = "이 방향으로 진행";
-        b.disabled = !S.goal;
-        hint.textContent = S.goal ? "" : "카탈로그에서 최종 목표를 하나 선택하세요.";
-        break;
-      case 5:
-        label = "베타 후기 남기기";
-        hint.textContent = "목표나 1회 시간을 바꾸면 미리보기·퀘스트가 다시 계산됩니다.";
-        break;
-      case 6:
-        label = "처음부터 다시 체험";
-        hint.textContent = "후기는 위 버튼으로 보내 주세요.";
-        break;
+    var label = "", dis = false, h = "";
+    if (key === "1") {
+      label = "다음: 촬영 또는 내 체형";
+      dis = !S.consent;
+      h = S.consent ? "" : "개인정보 안내에 동의하면 다음으로 넘어갑니다.";
+    } else if (key === "2") {
+      var needScan = !S.scan && !S.shapeId && S.files.length > 0;
+      label = needScan ? "분석 시작" : "다음: 목표 고르기";
+      dis = !(S.scan || S.shapeId || S.files.length);
+      h = dis ? "촬영하거나 '지금 내 체형' 그림을 고르면 넘어갑니다." : needScan ? "올린 파일을 이 기기 안에서 분석합니다." : "";
+    } else if (key === "2b") {
+      label = "목표 고르기";
+      dis = S.scanBusy || !S.scan;
+      h = S.scanBusy ? "분석 중입니다. 이 화면을 닫지 마세요." : "";
+    } else {
+      label = S.onbEdit ? "저장하고 돌아가기" : "앱 시작하기";
+      dis = !S.goal;
+      h = S.goal ? "" : "목표를 하나 골라 주세요.";
     }
     b.textContent = label;
+    b.disabled = dis;
+    hint.textContent = h;
+  }
+
+  function enterMain(tab) {
+    if (!S.scan || !S.goal) { goOnb(3); return; }
+    $("onboarding").hidden = true;
+    $("mainApp").hidden = false;
+    $("onbBar").hidden = true;
+    $("tabbar").hidden = false;
+    $("stepCount").hidden = true;
+    $("btnReset").hidden = true;
+    $("onbCancel").hidden = true;
+    document.body.classList.add("app-mode");
+    S.profileDone = true;
+    S.appRendered = true;
+    renderStep4();
+    renderStep5();
+    renderStep6();
+    renderBodyStats();
+    goTab(tab || (S.onbEdit ? "body" : "today"));
+    S.onbEdit = false;
+    try { window.scrollTo({ top: 0, behavior: "auto" }); } catch (e) { window.scrollTo(0, 0); }
+  }
+
+  function goTab(name) {
+    if (["today", "quest", "body", "record", "review"].indexOf(name) < 0) name = "today";
+    S.tab = name;
+    qsa(".tabpane").forEach(function (el) { el.classList.toggle("active", el.dataset.tab === name); });
+    qsa("#tabbar .tab").forEach(function (b) {
+      var on = b.dataset.tab === name;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    try { window.scrollTo({ top: 0, behavior: "auto" }); } catch (e) { window.scrollTo(0, 0); }
+    if (name === "today") { renderToday(); updateRecordUI(); }
+    if (name === "quest") { renderTitles(); renderRank(); }
+    if (name === "body") { renderBA(); renderBodyStats(); renderTimeline(false); }
+    if (name === "record") { renderAttendance(); }
+    if (name === "review") { renderStep6(); }
+  }
+
+  /* ---------- 온보딩 저장/복원 ---------- */
+  function saveOnboarding() {
+    try {
+      localStorage.setItem(ONB_KEY, JSON.stringify({
+        v: 2, gender: S.gender, height: S.height, weight: S.weight, selfState: S.selfState,
+        sports: orderedSports(), sportMain: S.sportMain, level: S.level, envs: S.envs.slice(),
+        sessions: S.sessions, sessionMin: S.sessionMin, schedule: S.schedule,
+        scheduleMode: S.scheduleMode, equalSplit: !!S.equalSplit, shapeId: S.shapeId,
+        goalId: S.goal ? S.goal.id : null,
+        metrics: S.scan ? S.scan.metrics : null, scanMode: S.scan ? S.scan.mode : "skip",
+        reliability: S.scan ? S.scan.reliability : "자기 기록"
+      }));
+    } catch (e) { /* 저장 못 해도 화면은 동작합니다 */ }
+  }
+
+  function loadOnboarding() {
+    try { return JSON.parse(localStorage.getItem(ONB_KEY) || "null"); } catch (e) { return null; }
+  }
+
+  function clearOnboarding() { try { localStorage.removeItem(ONB_KEY); } catch (e) { /* noop */ } }
+
+  function applySaved(o) {
+    if (!o || !o.goalId) return false;
+    S.gender = o.gender || "male"; S.height = o.height || 175; S.weight = o.weight || 72;
+    S.selfState = o.selfState || "normal";
+    S.sports = (o.sports || []).slice(); S.sportsOrder = S.sports.slice();
+    S.sportMain = o.sportMain && S.sports.indexOf(o.sportMain) >= 0 ? o.sportMain : (S.sports[0] || "none");
+    S.sport = S.sportMain;
+    S.level = o.level || "starter";
+    S.envs = (o.envs && o.envs.length ? o.envs : ["home"]).slice();
+    S.sessions = o.sessions || 3; S.sessionMin = o.sessionMin || 40;
+    S.schedule = o.schedule || S.schedule; S.scheduleMode = o.scheduleMode || "fixed";
+    S.equalSplit = !!o.equalSplit;
+    S.shapeId = o.shapeId || null; S.consent = true; S.profileDone = true;
+    if (o.metrics) {
+      S.scan = {
+        mode: o.scanMode || "skip", reliability: o.reliability || "자기 기록", metrics: o.metrics,
+        picks: [], gate: { passed: 0, total: 5, maxErr: 0 }, notes: []
+      };
+    } else if (S.shapeId && shapeById(S.shapeId)) {
+      S.scan = window.Analysis.selfReport(profile(), S.selfState);
+      S.scan.metrics = shapeMetrics(shapeById(S.shapeId));
+      S.scan.mode = "skip"; S.scan.reliability = "자기 기록";
+    } else return false;
+    S.scanDone = S.scan.mode === "mediapipe";
+    S.rec = window.Recommend.build(S.scan.metrics, profile());
+    S.goal = S.rec.all.filter(function (g) { return g.id === o.goalId; })[0] || S.rec.primary;
+    syncBasicUI();
+    return true;
+  }
+
+  function syncBasicUI() {
+    if ($("height")) $("height").value = S.height;
+    if ($("weight")) $("weight").value = S.weight;
+    qsa("#genderSeg .seg").forEach(function (x) {
+      var on = x.dataset.val === S.gender; x.classList.toggle("active", on); x.setAttribute("aria-checked", on ? "true" : "false");
+    });
+    qsa("#levelSeg .seg").forEach(function (x) {
+      var on = x.dataset.val === S.level; x.classList.toggle("active", on); x.setAttribute("aria-checked", on ? "true" : "false");
+    });
+    qsa("#envChips .chip").forEach(function (x) {
+      var on = S.envs.indexOf(x.dataset.val) >= 0; x.classList.toggle("active", on); x.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    if ($("sessVal")) $("sessVal").textContent = "주 " + S.sessions + "회";
+    qsa("#schedMode .seg").forEach(function (x) {
+      var on = x.dataset.mode === S.scheduleMode; x.classList.toggle("active", on); x.setAttribute("aria-checked", on ? "true" : "false");
+    });
+    $("fixedSched").hidden = S.scheduleMode !== "fixed";
+    $("flexSched").hidden = S.scheduleMode !== "flex";
+    if (S.scheduleMode === "flex") renderWeekRows();
+    if ($("consentMain")) $("consentMain").checked = true;
+    renderSportChips();
+    syncTimeUI();
+    updateBmi();
+    renderMiniPreview();
   }
 
   /* ================= 1회 운동 시간(자유 입력) ================= */
@@ -139,8 +281,9 @@
     syncTimeUI(src);
     if (!S.record.touched) S.record.actualMin = n;
     if (changed) S.record.saved = false;
-    if (S.step === 5 && S.goal) {
+    if (S.appRendered && S.goal) {
       renderQuests();
+      renderToday();
       renderTitles();
     }
     updateRecordUI();
@@ -294,6 +437,8 @@
       level: S.level,
       goalCode: S.goal ? S.goal.code : "",
       goalName: S.goal ? S.goal.name : "",
+      sports: orderedSports(),
+      sport: S.sportMain,
       mainCount: (S.customMain || []).length,
       setsDone: sm.done,
       setsTotal: sm.total,
@@ -332,9 +477,14 @@
       $("attStreak").className = "badge " + (st > 0 ? "ok" : "gray");
     }
     if ($("attWeekRow")) {
+      var ICON = { swim: "🏊", run: "🏃", weight: "🏋️", golf: "⛳" };
+      var LBL = { swim: "수영", run: "러닝", weight: "웨이트", golf: "골프·라켓" };
       $("attWeekRow").innerHTML = wk.days.map(function (d) {
-        return '<span class="att-day' + (d.done ? " done" : "") + (d.today ? " today" : "") + (d.future ? " future" : "") + '" role="listitem" title="' + d.date + (d.done ? " 출석" : "") + '">' +
-          '<b>' + d.dow + '</b><span class="dot" aria-hidden="true">✓</span><span>' + d.day + '</span></span>';
+        var sp = d.sports && d.sports.length ? d.sports[0] : "";
+        var ic = sp ? (ICON[sp] || "✓") : "✓";
+        var tip = d.date + (d.done ? " 출석" : "") + (sp ? " · " + (LBL[sp] || sp) : "");
+        return '<span class="att-day' + (d.done ? " done" : "") + (d.today ? " today" : "") + (d.future ? " future" : "") + (sp ? " s-" + sp : "") + '" role="listitem" title="' + tip + '">' +
+          '<b>' + d.dow + '</b><span class="dot" aria-hidden="true">' + ic + '</span><span>' + d.day + '</span></span>';
       }).join("");
     }
     var prev = window.Progress.lastBefore();
@@ -504,6 +654,7 @@
         var on = x === b; x.classList.toggle("active", on); x.setAttribute("aria-checked", on ? "true" : "false");
       });
       updateBmi();
+      renderMiniPreview();
     });
 
     ["height", "weight"].forEach(function (k) {
@@ -520,12 +671,17 @@
       var b = e.target.closest("[data-val]"); if (!b) return;
       var v = b.dataset.val;
       if (v === "none") {
-        S.sports = []; S.sportMain = "none";
+        S.sports = []; S.sportsOrder = []; S.sportMain = "none";
       } else {
         var i = S.sports.indexOf(v);
-        if (i >= 0) S.sports.splice(i, 1); else S.sports.push(v);
-        if (!S.sports.length) S.sportMain = "none";
-        else if (S.sports.indexOf(S.sportMain) < 0) S.sportMain = S.sports[0];
+        if (i >= 0) {
+          S.sports.splice(i, 1);
+          S.sportsOrder = S.sportsOrder.filter(function (k) { return k !== v; });
+        } else {
+          S.sports.push(v);
+          if (S.sportsOrder.indexOf(v) < 0) S.sportsOrder.push(v);
+        }
+        syncOrder();
       }
       S.sport = S.sportMain === "none" ? "none" : S.sportMain;
       renderSportChips();
@@ -570,6 +726,66 @@
       var b = e.target.closest("[data-d]"); if (!b) return;
       S.sessions = clamp(S.sessions + Number(b.dataset.d), 1, 5);
       $("sessVal").textContent = "주 " + S.sessions + "회";
+      S.rec = null; S.goal = null;
+    });
+
+    /* 스케줄 유동 — 요일별 가능 시간 */
+    $("schedMode").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-mode]"); if (!b) return;
+      S.scheduleMode = b.dataset.mode;
+      qsa("#schedMode .seg").forEach(function (x) {
+        var on = x === b; x.classList.toggle("active", on); x.setAttribute("aria-checked", on ? "true" : "false");
+      });
+      $("fixedSched").hidden = S.scheduleMode !== "fixed";
+      $("flexSched").hidden = S.scheduleMode !== "flex";
+      if (S.scheduleMode === "flex") renderWeekRows();
+      S.rec = null; S.goal = null;
+    });
+
+    $("weekRows").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-wd]"); if (!b) return;
+      var day = b.dataset.wd, min = Number(b.dataset.min) || 0;
+      S.schedule[day] = min;
+      renderWeekRows();
+      S.rec = null; S.goal = null;
+    });
+    $("weekRows").addEventListener("input", function (e) {
+      var t = e.target.closest("[data-wi]"); if (!t) return;
+      var v = Number(t.value);
+      S.schedule[t.dataset.wi] = isNaN(v) ? 0 : clamp(Math.round(v), 0, 180);
+      applyFlexSummary();
+      S.rec = null; S.goal = null;
+    });
+    $("weekRows").addEventListener("change", function (e) {
+      var t = e.target.closest("[data-wi]"); if (!t) return;
+      var v = Number(t.value);
+      S.schedule[t.dataset.wi] = isNaN(v) ? 0 : clamp(Math.round(v), 0, 180);
+      renderWeekRows();
+    });
+
+    /* 다중 종목 — 균등 / 1·2·3순위 */
+    $("equalToggle").addEventListener("change", function () {
+      S.equalSplit = !!this.checked;
+      renderSportChips();
+      S.rec = null; S.goal = null;
+      toast(S.equalSplit ? "모두 동일(균등) — 1순위 없이 같은 비중으로 나눕니다." : "1·2·3순위 배분으로 돌아왔습니다.");
+    });
+
+    $("btnOrder").addEventListener("click", function () {
+      S.orderOpen = !S.orderOpen;
+      renderSportChips();
+      if (S.orderOpen) $("sportOrderBox").scrollIntoView({ block: "nearest" });
+    });
+
+    $("sportOrderBox").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-mv]"); if (!b) return;
+      var i = Number(b.dataset.i), d = Number(b.dataset.mv);
+      var arr = orderedSports();
+      var j = i + d;
+      if (j < 0 || j >= arr.length) return;
+      var tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+      S.sportsOrder = arr; S.sports = arr.slice(); S.sportMain = arr[0]; S.sport = arr[0];
+      renderSportChips();
       S.rec = null; S.goal = null;
     });
 
@@ -627,6 +843,7 @@
   }
 
   function renderSportChips() {
+    syncOrder();
     qsa("#sportChips .chip").forEach(function (x) {
       var on = x.dataset.val === "none" ? S.sports.length === 0 : S.sports.indexOf(x.dataset.val) >= 0;
       x.classList.toggle("active", on);
@@ -638,18 +855,91 @@
     if (S.sports.length < 2) {
       $("sportPriChips").innerHTML = "";
     } else {
-      $("sportPriChips").innerHTML = S.sports.map(function (k) {
+      $("sportPriChips").innerHTML = orderedSports().map(function (k) {
         var on = k === S.sportMain;
         var nm = window.MultiSport ? window.MultiSport.label(k) : k;
         return '<button type="button" class="chip' + (on ? " active" : "") + '" data-pri="' + k + '" role="radio" aria-checked="' + (on ? "true" : "false") + '">' + nm + '</button>';
       }).join("");
     }
+
+    var multi = $("multiModeField");
+    if (multi) {
+      multi.hidden = S.sports.length < 2;
+      $("equalToggle").checked = !!S.equalSplit;
+      var box = $("sportOrderBox");
+      var btn = $("btnOrder");
+      if (S.equalSplit) {
+        S.orderOpen = false;
+        if (box) box.hidden = true;
+        if (btn) btn.hidden = true;
+      } else {
+        if (btn) btn.hidden = false;
+        if (box) {
+          box.hidden = !S.orderOpen;
+          box.innerHTML = S.orderOpen ? orderedSports().map(function (k, i) {
+            var nm = window.MultiSport ? window.MultiSport.label(k) : k;
+            return '<div class="order-row"><span class="order-n">' + (i + 1) + '순위</span><b>' + nm + '</b>' +
+              '<span class="order-btns"><button type="button" data-mv="-1" data-i="' + i + '" aria-label="' + nm + ' 위로"' + (i === 0 ? " disabled" : "") + '>↑</button>' +
+              '<button type="button" data-mv="1" data-i="' + i + '" aria-label="' + nm + ' 아래로"' + (i === orderedSports().length - 1 ? " disabled" : "") + '>↓</button></span></div>';
+          }).join("") : "";
+          if (btn) btn.textContent = S.orderOpen ? "순서 접기" : "1·2·3순위 순서 지정";
+        }
+      }
+    }
+
     var hint = $("sportHint");
     if (hint) {
       hint.textContent = S.sports.length >= 2
-        ? S.sports.length + "종목 병행 · 1순위 " + (window.MultiSport ? window.MultiSport.label(S.sportMain) : S.sportMain) + " 기준으로 주간 배분을 계산합니다. 1순위를 바꾸면 추천도 다시 계산됩니다."
+        ? (S.equalSplit
+          ? S.sports.length + "종목 병행 · 모두 동일(균등)로 나눕니다. 순서 없이 같은 비중입니다."
+          : S.sports.length + "종목 병행 · " + orderedSports().map(function (k, i) { return (i + 1) + "순위 " + (window.MultiSport ? window.MultiSport.label(k) : k); }).join(" · ") + " 배분으로 계산합니다.")
         : "2개 이상 고르면 병행 장단점과 주간 최적 배분을 STEP 4·5에서 보여 드립니다.";
     }
+  }
+
+  /* ---------- 스케줄 유동 ---------- */
+  function applyFlexSummary() {
+    var act = activeSchedule().filter(function (d) { return d.min > 0; });
+    var total = act.reduce(function (a, d) { return a + d.min; }, 0);
+    if (act.length) {
+      S.sessions = clamp(act.length, 1, 5);
+      S.sessionMin = clamp(Math.round(total / act.length), 1, 90);
+    }
+    if ($("weekSummary")) {
+      $("weekSummary").textContent = act.length
+        ? (act.length > 5 ? "주 " + act.length + "회 · 대표 " + S.sessionMin + "분 · 총 " + total + "분 (계획은 주 5회 기준)" : "주 " + act.length + "회 · 대표 " + S.sessionMin + "분 · 총 " + total + "분")
+        : "모든 요일이 0분입니다. 한 곳 이상 시간을 넣어 주세요.";
+    }
+    renderWeekPlan();
+    syncTimeUI();
+    S.plan = planInfo(S.sessionMin);
+  }
+
+  function renderWeekPlan() {
+    var box = $("weekPlan");
+    if (!box || !window.MultiSport) return;
+    var act = activeSchedule().filter(function (d) { return d.min > 0; });
+    if (!act.length) { box.innerHTML = ""; return; }
+    var plan = window.MultiSport.dayAssign(activeSchedule(), S.sports.length ? orderedSports() : [], S.sportMain, S.equalSplit, 0);
+    box.innerHTML = '<div class="wk-row">' + plan.map(function (d) {
+      return '<span class="wk-chip" style="--c:' + (d.color || "#94a3b8") + '"><b>' + d.dow + '</b>' + (S.sports.length ? esc(d.label) : "운동") + '<i>' + d.load + '</i><small>' + d.min + '분</small></span>';
+    }).join("") + '</div>';
+  }
+
+  function renderWeekRows() {
+    var box = $("weekRows");
+    if (!box) return;
+    var presets = [0, 20, 40, 60];
+    box.innerHTML = DAYS.map(function (d) {
+      var v = Number(S.schedule[d] || 0);
+      var chips = presets.map(function (m) {
+        var on = m === v;
+        return '<button type="button" class="chip mini' + (on ? " active" : "") + '" data-wd="' + d + '" data-min="' + m + '">' + (m === 0 ? "휴식" : m + "분") + '</button>';
+      }).join("");
+      return '<div class="week-row"><b>' + d + '</b><div class="chips">' + chips + '</div>' +
+        '<input type="number" data-wi="' + d + '" min="0" max="180" step="5" value="' + v + '" inputmode="numeric" aria-label="' + d + '요일 운동 시간(분)"></div>';
+    }).join("");
+    applyFlexSummary();
   }
 
   function clearFace() {
@@ -657,6 +947,30 @@
     $("facePreviewRow").hidden = true;
     $("facePreview").removeAttribute("src");
     if ($("faceFile")) $("faceFile").value = "";
+  }
+
+  /* ---------- STEP 1 미니 프리뷰(완료 예시) ---------- */
+  function renderMiniPreview() {
+    if (!window.Avatar) return;
+    var sh = shapeById("standard");
+    if (!sh) return;
+    var nowP = shapeParams(sh);
+    var t = { shoulder: 0.004, waist: -0.012, hip: 0.004 };
+    var nextP = {
+      shoulderFrac: nowP.shoulderFrac * (1 + t.shoulder),
+      waistFrac: nowP.waistFrac * (1 + t.waist),
+      hipFrac: nowP.hipFrac * (1 + t.hip),
+      legRatio: nowP.legRatio, cva: nowP.cva
+    };
+    window.Avatar.render($("mpNow"), nowP, null);
+    window.Avatar.render($("mpNext"), nextP, null);
+    var swr0 = nowP.shoulderFrac / nowP.waistFrac;
+    var swr1 = nextP.shoulderFrac / nextP.waistFrac;
+    if ($("mpStats")) {
+      $("mpStats").innerHTML = '<div><span>어깨/허리</span><b class="num">' + swr0.toFixed(2) + ' → ' + swr1.toFixed(2) + '</b></div>' +
+        '<div><span>허리 폭</span><b class="num down">−1.2%</b></div>' +
+        '<div><span>어깨 폭</span><b class="num up">+0.4%</b></div>';
+    }
   }
 
   function updateBmi() {
@@ -681,12 +995,21 @@
           ? "선택됨: " + v[0].name + " · " + (v[0].size / 1048576).toFixed(1) + "MB"
           : "선택됨: 사진 " + Math.min(im.length, 5) + "장" + (im.length > 5 ? " (앞 5장만 사용)" : "");
       }
+      if ($("btnAnalyze")) $("btnAnalyze").disabled = !S.files.length;
       refreshCTA();
+    });
+
+    $("btnAnalyze").addEventListener("click", function () {
+      if (!S.files.length) { toast("영상이나 사진을 먼저 선택해 주세요."); return; }
+      S.scanRun = false;
+      goOnb("2b");
+      runScan(S.source);
     });
 
     $("btnDemo").addEventListener("click", function () {
       S.files = []; S.source = "demo"; S.scanRun = false; S.rec = null; S.goal = null;
-      goStep(3);
+      goOnb("2b");
+      runScan("demo");
     });
 
     $("selfChips").addEventListener("click", function (e) {
@@ -695,16 +1018,17 @@
       qsa(".chip", this).forEach(function (x) {
         var on = x === b; x.classList.toggle("active", on); x.setAttribute("aria-checked", on ? "true" : "false");
       });
+      if (S.shapeId) pickNow(S.shapeId);
     });
 
     $("btnSkipScan").addEventListener("click", function () {
       S.source = "skip";
-      S.scan = window.Analysis.selfReport(profile(), S.selfState);
-      S.scanRun = true; S.rec = null; S.goal = null;
-      renderShapePick($("shapePick"));
+      if (!S.scan) S.scan = window.Analysis.selfReport(profile(), S.selfState);
+      S.rec = null;
       $("shapePick").hidden = false;
+      renderNowPicker();
       try { $("shapePick").scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) { /* noop */ }
-      toast("숫자보다 그림이 쉬울 수 있어요 — 지금 체형과 비슷한 그림을 골라 주세요.");
+      toast("먼저 지금 내 모습과 비슷한 그림을 하나 골라 주세요.");
     });
   }
 
@@ -852,25 +1176,84 @@
     box.innerHTML = html;
 
     var rt = $("btnRetake");
-    if (rt) rt.addEventListener("click", function () { goStep(2); });
+    if (rt) rt.addEventListener("click", function () { goOnb(2); });
     var as = $("btnAddScan");
-    if (as) as.addEventListener("click", function () { goStep(2); });
+    if (as) as.addEventListener("click", function () { goOnb(2); });
   }
 
   /* ================= 다중 종목 병행 분석 ================= */
   function multiModel() {
     if (!window.MultiSport || S.sports.length < 2) return null;
     return window.MultiSport.build({
-      sports: S.sports, main: S.sportMain, sessions: S.sessions,
+      sports: orderedSports(), main: S.sportMain, sessions: S.sessions,
       level: S.level, sessionMin: S.sessionMin, envs: S.envs,
-      solution: S.multiSolution || "auto"
+      solution: S.multiSolution || "auto", equal: S.equalSplit, goal: S.goal
     });
+  }
+
+  /* ---------- 오늘 할 일 · 비중 바 · 스탯 4칸 ---------- */
+  function todayPreview() {
+    if (!S.goal || !window.Quests) return "";
+    try {
+      var q = window.Quests.build(questState(), S.goal, { condition: S.condition, boost: S.boost, joints: S.joints });
+      var g = q.daily.filter(function (x) { return x.key === "main"; })[0];
+      if (!g) return "";
+      return g.items.slice(0, 3).map(function (it) { return it.name; }).join(" · ");
+    } catch (e) { return ""; }
+  }
+
+  function mixBarHTML(sp) {
+    if (!sp || !sp.length) return "";
+    return '<div class="mix-bar" role="img" aria-label="주간 비중">' +
+      sp.map(function (s) { return '<span style="width:' + s.pct + '%;background:' + (s.color || "#94a3b8") + '"></span>'; }).join("") +
+      '</div><div class="mix-legend">' +
+      sp.map(function (s) {
+        return '<span><i style="background:' + (s.color || "#94a3b8") + '"></i>' + esc(s.label) + ' <b>' + s.pct + '%</b>' +
+          (s.sessions > 0 ? ' <em>주 ' + s.sessions + '회</em>' : ' <em>격주</em>') + '</span>';
+      }).join("") + '</div>';
+  }
+
+  function arrows(n) {
+    if (!n) return '<span class="dim">—</span>';
+    return '<span class="up">' + new Array(n + 1).join("▲") + '</span>';
+  }
+
+  function statCellsHTML(st) {
+    if (!st) return "";
+    return '<div class="stat4">' +
+      '<div class="stat"><span class="k">심폐</span><span class="v">' + arrows(st.cardio) + '</span></div>' +
+      '<div class="stat"><span class="k">상체</span><span class="v">' + arrows(st.upper) + '</span></div>' +
+      '<div class="stat"><span class="k">하체</span><span class="v">' + arrows(st.lower) + '</span></div>' +
+      '<div class="stat' + (st.fatigueWarn ? " warn" : "") + '"><span class="k">피로주의</span><span class="v">' + (st.fatigueWarn ? "⚠️" : '<span class="dim">—</span>') + '</span></div>' +
+      '</div>';
+  }
+
+  function accHTML(summary, body, open) {
+    return '<details class="acc"' + (open ? " open" : "") + '><summary>' + summary +
+      ' <span class="acc-ic" aria-hidden="true">▾</span></summary><div class="acc-body">' + body + '</div></details>';
+  }
+
+  function weekChipsHTML() {
+    if (!window.MultiSport) return "";
+    var sports = S.sports.length ? orderedSports() : [];
+    var days = activeSchedule().some(function (d) { return d.min > 0; })
+      ? activeSchedule()
+      : window.MultiSport.defaultDays(S.sessions);
+    var a = window.MultiSport.dayAssign(days, sports, S.sportMain, S.equalSplit, 0);
+    var b = window.MultiSport.dayAssign(days, sports, S.sportMain, S.equalSplit, 1);
+    function row(label, arr) {
+      return '<div class="wk-row"><span class="wk-k">' + label + '</span>' + arr.map(function (d) {
+        return '<span class="wk-chip" style="--c:' + (d.color || "#94a3b8") + '"><b>' + d.dow + '</b>' + (sports.length ? esc(d.label) : "운동") + '<small>' + d.min + '분</small></span>';
+      }).join("") + '</div>';
+    }
+    return '<div class="week-chips">' + row("1주차", a) + row("2주차", b) + '</div>';
   }
 
   function renderMulti() {
     var m = multiModel();
     var full = $("multiCard"), comp = $("multiCard5");
     var names = S.sports.map(function (k) { return window.MultiSport ? window.MultiSport.label(k) : k; }).join(" + ");
+    var st = window.MultiSport && S.sports.length ? window.MultiSport.stats({ sports: orderedSports(), main: S.sportMain, sessions: S.sessions, equal: S.equalSplit, goal: S.goal }) : null;
 
     if (full) {
       if (!m) {
@@ -878,33 +1261,37 @@
           ? '<div class="card tight"><p class="tiny" style="margin:0">주종목 <b>' + esc(names) + '</b> 단일 종목입니다. 2개 이상 고르면 병행 장단점·주간 배분 카드가 여기에 생깁니다.</p></div>'
           : "";
       } else {
+        var detail = (m.brake ? '<p class="notice warn" style="margin:0 0 12px"><span aria-hidden="true">🛑</span><span>' + esc(m.brake) + '</span></p>' : "") +
+          m.blocks.map(function (b) {
+            return '<div class="multi-block"><div class="mb-title"><span aria-hidden="true">' + b.icon + '</span>' + esc(b.title) + '</div>' +
+              '<ul class="multi-list">' + b.items.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + '</ul></div>';
+          }).join("");
         full.innerHTML = '<div class="card multi-card">' +
           '<div class="row between" style="margin-bottom:2px">' +
           '<h3 class="card-title" style="margin:0">다중 종목 병행 분석</h3>' +
           '<span class="badge">' + esc(names) + '</span></div>' +
-          '<p class="hint" style="margin:6px 0 12px">1순위 <b>' + esc(window.MultiSport.label(m.mainKey)) + '</b> 중심으로 주 ' + S.sessions + '회를 나눴습니다. ' + esc(m.splitLine) + '</p>' +
-          (m.brake ? '<p class="notice warn" style="margin:0 0 12px"><span aria-hidden="true">🛑</span><span>' + esc(m.brake) + '</span></p>' : "") +
-          m.blocks.map(function (b) {
-            return '<div class="multi-block"><div class="mb-title"><span aria-hidden="true">' + b.icon + '</span>' + esc(b.title) + '</div>' +
-              '<ul class="multi-list">' + b.items.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + '</ul></div>';
-          }).join("") +
+          '<p class="mix-title">주간 비중</p>' + mixBarHTML(m.split) +
+          statCellsHTML(st) +
+          '<div class="today-do"><b>오늘 할 일</b><span>' + esc(todayPreview() || "오늘 세션을 계산합니다.") + '</span></div>' +
+          accHTML("자세히 — 장점·주의점·주간 배분·늘리는 순서", detail) +
           '</div>';
       }
     }
 
     if (comp) {
-      if (!m) { comp.innerHTML = ""; renderMultiSolve(); return; }
+      var box = $("multiCard5");
+      if (!m) { if (box) { box.innerHTML = ""; } renderMultiSolve(); return; }
       var sol = (m.solutions || []).filter(function (s) { return s.id === m.solution; })[0];
+      var alloc = (m.blocks[2] && m.blocks[2].items) || [];
+      var allocHTML = '<ul class="multi-list">' + alloc.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + '</ul>' +
+        (m.brake ? '<p class="notice warn" style="margin-top:10px"><span aria-hidden="true">🛑</span><span>' + esc(m.brake) + '</span></p>' : "");
       comp.innerHTML = '<div class="card">' +
         '<div class="row between"><h3 class="card-title" style="margin:0">종목 배분 · ' + esc(names) + '</h3>' +
-        '<span class="badge">1순위 ' + esc(window.MultiSport.label(m.mainKey)) + ' ' + (m.split[0] ? m.split[0].pct : 100) + '%</span></div>' +
-        '<p class="hint" style="margin:8px 0 0">' + m.split.map(function (s, i) {
-          return (i === 0 ? "1순위 " : i === 1 ? "보조 " : "") + esc(s.label) + (s.sessions > 0 ? " 주 " + s.sessions + "회" : " 격주");
-        }).join(" · ") + ' — 오늘 본운동도 1순위 종목이 맨 앞에 들어갑니다.</p>' +
-        (sol ? '<p class="notice ok" style="margin-top:10px"><span aria-hidden="true">🧩</span><span><b>선택한 해법 · ' + esc(sol.title) + '</b> — ' + sol.weekly.map(function (w) { return esc(w); }).join(" / ") + '</span></p>' : "") +
-        (sol && sol.id === "biweekly" ? '<div class="month-grid">' + sol.monthly.map(function (w) { return '<span>' + esc(w) + '</span>'; }).join("") + '</div>' : "") +
-        (m.brake ? '<p class="notice warn" style="margin-top:10px"><span aria-hidden="true">🛑</span><span>' + esc(m.brake) + '</span></p>' : "") +
-        '<p class="tiny" style="margin-top:10px">병행 장점·단점·안전 증량 순서는 STEP 4의 <b>다중 종목 병행 분석</b> 카드에 있습니다.</p>' +
+        '<span class="badge">' + (S.equalSplit ? "균등" : "1순위 " + esc(window.MultiSport.label(m.mainKey))) + '</span></div>' +
+        mixBarHTML(m.split) + statCellsHTML(st) +
+        (sol && sol.id === "biweekly" ? weekChipsHTML() : "") +
+        '<div class="today-do"><b>오늘 할 일</b><span>' + esc(todayPreview() || "오늘 세션을 계산합니다.") + '</span></div>' +
+        accHTML("주간 배분·세션 길이 자세히", allocHTML) +
         '</div>';
       renderMultiSolve();
     }
@@ -920,17 +1307,18 @@
       sessionMin: S.sessionMin, level: S.level
     });
     if (!sols.length) { box.innerHTML = ""; return; }
-    box.innerHTML = '<div class="card"><div class="row between">' +
-      '<h3 class="card-title" style="margin:0">시간이 모자랄 때 · 해법 3</h3><span class="badge">하나 선택</span></div>' +
-      '<p class="hint" style="margin:6px 0 10px">"불가"로 막지 않습니다. 고르면 주간·월간 배분이 그 자리에서 다시 짜입니다.</p>' +
+    var body = '<p class="hint" style="margin:0 0 10px">"불가"로 막지 않습니다. 고르면 주간·월간 배분이 그 자리에서 다시 짜입니다.</p>' +
       sols.map(function (s) {
         var on = (S.multiSolution || "auto") === s.id;
         return '<button type="button" class="sol-card' + (on ? " on" : "") + '" data-sol="' + s.id + '">' +
           '<span class="t"><span>' + esc(s.title) + '</span><span class="badge ' + (on ? "ok" : "gray") + '">' + (on ? "선택됨" : "선택") + '</span></span>' +
           '<span class="d">' + esc(s.detail) + '</span>' +
-          '<span class="w">' + s.weekly.map(function (w) { return esc(w); }).join("<br>") + '</span>' +
+          (s.id === "biweekly" && weekChipsHTML() ? weekChipsHTML() : '<span class="w">' + s.weekly.map(function (w) { return esc(w); }).join("<br>") + '</span>') +
           '<span class="e">' + esc(s.effect) + '</span></button>';
-      }).join("") + '</div>';
+      }).join("");
+    box.innerHTML = '<div class="card">' +
+      '<div class="row between"><h3 class="card-title" style="margin:0">시간이 모자랄 때 · 해법 3</h3><span class="badge">하나 선택</span></div>' +
+      accHTML("해법 3종 펼쳐 보기", body) + '</div>';
   }
 
   /* ---------- 하체 · 러닝 안전선 ---------- */
@@ -942,8 +1330,9 @@
       return p === "thigh" || p === "ham" || p === "glute" || p === "midGlute";
     }));
     if (!hasRun || !lower) { box.innerHTML = ""; return; }
-    box.innerHTML = '<div class="notice warn" style="margin-bottom:14px"><span aria-hidden="true">🏃</span><span><b>하체 · 러닝 안전선</b> · ' +
-      esc(window.MultiSport.RUN_SAFETY) + '</span></div>';
+    box.innerHTML = '<div class="card tight" style="margin-bottom:14px">' +
+      accHTML('하체·러닝 안전선 (읽어 두세요)', '<p class="small" style="margin:0">' + esc(window.MultiSport.RUN_SAFETY) + '</p>') +
+      '</div>';
   }
 
   /* ---------- DUP: 고중량 · 저중량 교차 ---------- */
@@ -1099,6 +1488,134 @@
     bindShapePick(el);
   }
 
+  /* ---------- 온보딩 2: [지금 내 모습 고르기] ---------- */
+  function renderNowPicker() {
+    var el = $("shapePick");
+    if (!el) return;
+    el.innerHTML = nowPickerHTML();
+    paintShapeFigs(el);
+    if (!S.boundNowPicker) {
+      S.boundNowPicker = true;
+      el.addEventListener("click", function (e) {
+        var n = e.target.closest("[data-now]");
+        if (n) { pickNow(n.dataset.now); return; }
+        if (e.target.closest("#btnShapeNext")) {
+          if (!S.scan && !S.shapeId) { toast("지금 체형과 비슷한 그림을 먼저 골라 주세요."); return; }
+          goOnb(3);
+        }
+      });
+    }
+  }
+
+  function nowPickerHTML() {
+    var sel = S.shapeId;
+    var grid = shapeList().map(function (sh) {
+      var on = sel === sh.id ? " sel" : "";
+      return '<button type="button" class="shape-card' + on + '" data-now="' + sh.id + '">' +
+        '<span class="fig-box"><svg viewBox="0 0 100 100" data-shape-fig="' + sh.id + '"></svg></span>' +
+        '<b>' + sh.name + '</b><small>' + sh.desc + '</small>' +
+        (on ? '<span class="shape-check" aria-hidden="true">✓</span>' : "") + '</button>';
+    }).join("");
+    var sh = sel ? shapeById(sel) : null;
+    return '<div class="card wizard-card">' +
+      '<div class="wiz-step"><span class="wiz-n">1</span><span class="wiz-k">지금 내 모습 고르기</span><span class="wiz-of">2단계 중 1</span></div>' +
+      '<h3 class="card-title" style="margin:8px 0 0">[지금 내 모습 고르기]</h3>' +
+      '<p class="hint" style="margin:6px 0 10px">숫자 대신 그림으로 출발선을 고릅니다. 가장 비슷한 그림 하나를 탭하세요.</p>' +
+      '<div class="shape-grid">' + grid + '</div>' +
+      '<p class="tiny">예시 비율입니다(측정값 아님). 나중에 영상·사진을 올리면 실제 비율로 다시 계산합니다.</p>' +
+      '<div class="wiz-foot">' +
+      '<span class="wiz-pick">' + (sh ? "고른 체형 · <b>" + sh.name + "</b>" : "아직 안 골랐습니다") + '</span>' +
+      '<button type="button" class="btn btn-primary" id="btnShapeNext"' + (sh ? "" : " disabled") + '>다음: 목표 고르기 →</button>' +
+      '</div></div>';
+  }
+
+  function pickNow(id) {
+    var sh = shapeById(id);
+    if (!sh) return;
+    S.shapeId = id;
+    if (!S.scan || S.scan.mode !== "mediapipe") S.scan = window.Analysis.selfReport(profile(), S.selfState || "normal");
+    S.scan.metrics = shapeMetrics(sh);
+    S.scan.mode = "skip";
+    S.scan.reliability = "자기 기록";
+    S.scan.notes = [
+      "촬영 없이 고른 체형 예시 '" + sh.name + "'의 비율을 출발선으로 썼습니다. 측정값이 아닙니다.",
+      "원할 때 언제든 촬영을 추가하면 실제 비율로 바꿔 다시 볼 수 있습니다."
+    ];
+    S.scanDone = false;
+    S.wizard.rec = null;
+    renderNowPicker();
+    refreshCTA();
+    toast("출발선을 '" + sh.name + "'(으)로 잡았습니다. 다음은 목표입니다.");
+  }
+
+  /* ---------- 온보딩 3: [되고 싶은 목표 고르기] ---------- */
+  function renderGoalPicker() {
+    var el = $("onbGoal");
+    if (!el) return;
+    if (!S.scan || !S.scan.metrics) {
+      S.scan = window.Analysis.selfReport(profile(), S.selfState || "normal");
+    }
+    if (!S.rec) S.rec = window.Recommend.build(S.scan.metrics, profile());
+    var rec = S.rec;
+    var goals = rec.all.map(function (g) {
+      var on = S.goal && S.goal.id === g.id ? " sel" : "";
+      var t = g.target || {};
+      var parts = [];
+      if (t.shoulder) parts.push("어깨 " + (t.shoulder > 0 ? "+" : "") + (t.shoulder * 100).toFixed(1) + "%");
+      if (t.waist) parts.push("허리 " + (t.waist > 0 ? "+" : "") + (t.waist * 100).toFixed(1) + "%");
+      if (t.hip) parts.push("하체 " + (t.hip > 0 ? "+" : "") + (t.hip * 100).toFixed(1) + "%");
+      return '<button type="button" class="wiz-goal' + on + '" data-wizgoal="' + g.id + '">' +
+        '<span class="wiz-pair"><span class="wf"><svg viewBox="0 0 100 100" data-pair-now="' + g.id + '"></svg></span>' +
+        '<span class="wiz-arrow" aria-hidden="true">→</span>' +
+        '<span class="wf next"><svg viewBox="0 0 100 100" data-pair-next="' + g.id + '"></svg></span></span>' +
+        '<span class="wiz-body"><b>' + g.code + ". " + esc(g.name) + '</b><em>' + esc(g.tag) + '</em>' +
+        '<span class="wiz-delta">' + parts.join(" · ") + '</span></span>' +
+        (g.id === rec.primary.id ? '<span class="badge" style="position:absolute;top:8px;right:8px">추천</span>' : "") +
+        (on ? '<span class="shape-check" aria-hidden="true">✓</span>' : "") + '</button>';
+    }).join("");
+    el.innerHTML = '<div class="wiz-goals" style="margin-top:0">' + goals + '</div>' +
+      '<p class="tiny" style="margin-top:10px">' + (S.goal ? "고른 목표 · <b>" + esc(S.goal.name) + "</b>" : "목표를 하나 골라 주세요") + '</p>';
+    paintWizardPairs(el);
+    if (!S.boundGoalPicker) {
+      S.boundGoalPicker = true;
+      el.addEventListener("click", function (e) {
+        var g = e.target.closest("[data-wizgoal]");
+        if (!g) return;
+        var found = S.rec.all.filter(function (x) { return x.id === g.dataset.wizgoal; })[0];
+        if (!found) return;
+        S.goal = found;
+        renderGoalPicker();
+        refreshCTA();
+      });
+    }
+  }
+
+  function paintWizardPairs(scope) {
+    if (!window.Avatar) return;
+    var m = S.scan && S.scan.metrics ? S.scan.metrics : null;
+    if (!m) return;
+    var nowP = { shoulderFrac: m.shoulderFrac, waistFrac: m.waistFrac, hipFrac: m.hipFrac, legRatio: m.legRatio, cva: m.cva };
+    qsa("[data-pair-now]", scope).forEach(function (svg) { window.Avatar.render(svg, nowP, null, { ghost: true }); });
+    qsa("[data-pair-next]", scope).forEach(function (svg) {
+      var id = svg.getAttribute("data-pair-next");
+      var g = S.rec ? S.rec.all.filter(function (x) { return x.id === id; })[0] : null;
+      if (!g) return;
+      var t = g.target || {};
+      window.Avatar.render(svg, {
+        shoulderFrac: nowP.shoulderFrac * (1 + (t.shoulder || 0)),
+        waistFrac: nowP.waistFrac * (1 + (t.waist || 0)),
+        hipFrac: nowP.hipFrac * (1 + (t.hip || 0)),
+        legRatio: nowP.legRatio, cva: nowP.cva
+      }, null);
+    });
+  }
+
+  function finishOnb() {
+    if (!S.goal) { toast("목표를 하나 골라 주세요."); return; }
+    saveOnboarding();
+    enterMain(S.onbEdit ? "body" : "today");
+  }
+
   function applyShape(id) {
     var sh = shapeById(id);
     if (!sh) return;
@@ -1112,9 +1629,13 @@
       "원할 때 언제든 촬영을 추가하면 실제 비율로 바꿔 다시 볼 수 있습니다."
     ];
     S.rec = null; S.goal = null; S.lastParams = null;
-    $("shapePick").hidden = true;
-    goStep(4);
-    toast("출발선을 '" + sh.name + "'(으)로 잡았습니다. 아래 그림에서 목표 체형을 골라 보세요.");
+    if (S.appRendered) {
+      renderStep4();
+      toast("출발선을 '" + sh.name + "'(으)로 바꿨습니다. 같은 화면에서 목표를 다시 골라 주세요.");
+    } else {
+      $("shapePick").hidden = true;
+      goOnb(3);
+    }
   }
 
   /* ================= STEP 4 ================= */
@@ -1184,7 +1705,7 @@
   function renderBanner() {
     var b = $("modeBanner"), m = S.scan.mode;
     if (m === "skip") {
-      b.innerHTML = '<div class="notice warn" style="margin-bottom:14px"><span>⏭</span><span><b>촬영 없이 진행 중</b>' + (shapeName() ? " · 출발선 '" + shapeName() + "'" : "") + ' · 예시 비율입니다. 바꾸고 싶으면 위 그림에서 다시 고르고, 실제 비율을 원하면 <button type="button" class="ghost" id="bannerScan" style="padding:2px 4px;font-size:12px;font-weight:800;color:#0f766e">스캔 추가하기 →</button></span></div>';
+      b.innerHTML = '<div class="notice warn" style="margin-bottom:14px"><span>⏭</span><span><b>촬영 없이 진행 중</b>' + (shapeName() ? " · 출발선 '" + shapeName() + "'" : "") + ' · 예시 비율입니다. 바꾸고 싶으면 체형 탭의 추천 근거에서 다시 고르고, 실제 비율을 원하면 <button type="button" class="ghost" id="bannerScan" style="padding:2px 4px;font-size:12px;font-weight:800;color:#0f766e">스캔 추가하기 →</button></span></div>';
     } else if (m === "demo") {
       b.innerHTML = '<div class="notice" style="margin-bottom:14px"><span>🎬</span><span>샘플 데모로 보고 있습니다. 실제 내 기록으로 바꾸려면 <button type="button" class="ghost" id="bannerScan" style="padding:2px 4px;font-size:12px;font-weight:800;color:#0f766e">영상·사진 올리기 →</button></span></div>';
     } else if (m === "fallback") {
@@ -1193,7 +1714,7 @@
       b.innerHTML = "";
     }
     var btn = $("bannerScan");
-    if (btn) btn.addEventListener("click", function () { goStep(2); });
+    if (btn) btn.addEventListener("click", function () { S.onbEdit = true; $("onbCancel").hidden = false; goOnb(2); });
 
     $("modeNote").textContent = m === "skip"
       ? "촬영 없이 진행 중 · 예시 비율 기준 · 원할 때 언제든 스캔 추가 가능"
@@ -1319,6 +1840,7 @@
     if (!found) { toast("이 방향은 STEP 1의 주종목을 고르면 열립니다."); return; }
     S.goal = found;
     qsa(".cat-item").forEach(function (x) { x.classList.toggle("selected", x.dataset.pick === id); });
+    if (S.appRendered) { renderStep5(); renderBodyStats(); }
     refreshCTA();
     toast(found.code + ". " + found.name + " 방향을 골랐습니다.");
   }
@@ -1351,12 +1873,170 @@
     };
   }
 
+  /* ---------- STEP 5 · 오늘 원터치 설정 ---------- */
+  function renderToday() {
+    var sports = orderedSports();
+    var list = [["all", "전체"]].concat(sports.map(function (k) { return [k, (window.MultiSport ? window.MultiSport.label(k) : k) + "만"]; }));
+    if (S.filterSport !== "all" && sports.indexOf(S.filterSport) < 0) S.filterSport = "all";
+    if ($("filterChips")) {
+      $("filterChips").innerHTML = list.map(function (p) {
+        var on = S.filterSport === p[0];
+        return '<button type="button" class="chip' + (on ? " active" : "") + '" data-filter="' + p[0] + '" aria-pressed="' + (on ? "true" : "false") + '">' + p[1] + '</button>';
+      }).join("");
+    }
+    qsa("#condChips .chip").forEach(function (x) {
+      var on = x.dataset.cond === S.condition;
+      x.classList.toggle("active", on); x.setAttribute("aria-checked", on ? "true" : "false");
+    });
+    if ($("btnHomeOnly")) {
+      $("btnHomeOnly").classList.toggle("active", !!S.homeOnly);
+      $("btnHomeOnly").setAttribute("aria-pressed", S.homeOnly ? "true" : "false");
+    }
+    qsa("#jointChips .chip").forEach(function (x) {
+      var on = S.joints.indexOf(x.dataset.joint) >= 0;
+      x.classList.toggle("active", on); x.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    if ($("btnBoost")) $("btnBoost").hidden = !(S.condition === "tired" || S.boost);
+    if ($("todayBadge")) {
+      var fl = S.filterSport === "all" ? "전체" : (window.MultiSport ? window.MultiSport.label(S.filterSport) : S.filterSport) + "만";
+      var cd = { good: "😀 좋음", ok: "😐 보통", tired: "😫 피곤함" }[S.condition] || "보통";
+      $("todayBadge").textContent = fl + " · " + cd + (S.homeOnly ? " · 집" : "") + (S.joints.length ? " · 조심 " + S.joints.length : "");
+    }
+    var g = S.todayQ ? S.todayQ.daily.filter(function (x) { return x.key === "main"; })[0] : null;
+    if ($("todayLine")) {
+      $("todayLine").innerHTML = g && g.items.length
+        ? '<b>오늘 할 일</b> ' + g.items.slice(0, 3).map(function (it) {
+          return esc(it.name) + ' <em>' + esc(String(it.detail || "").split(" · ")[0]) + '</em>';
+        }).join(" · ") + (g.items.length > 3 ? ' <em>외 ' + (g.items.length - 3) + '개</em>' : "")
+        : '<b>오늘 할 일</b> 잠시 후 계산합니다.';
+    }
+    var notes = [];
+    if (S.condition === "tired") notes.push("피곤함 — 세트·항목을 줄인 회복 버전으로 바뀌었습니다.");
+    if (S.boost) notes.push("몸 풀림 — 기본 세트에서 +1세트로 올렸습니다.");
+    if (S.homeOnly) notes.push("오늘만 집(맨몸) 환경으로 계산합니다.");
+    if (S.joints.length) {
+      notes.push("부위 조심 — " + S.joints.map(function (j) { return { shoulder: "어깨", knee: "무릎", waist: "허리" }[j]; }).join("·") + " 부하 동작은 대체했습니다.");
+    }
+    if ($("todayNote")) $("todayNote").textContent = notes.join(" ");
+    renderMuscle();
+  }
+
+  /* ---------- STEP 5 · 지금 ↔ 12주 후 ---------- */
+  function renderBA() {
+    if (!S.scan || !S.scan.metrics || !S.goal || !window.Avatar) return;
+    var m = S.scan.metrics;
+    var now = { shoulderFrac: m.shoulderFrac, waistFrac: m.waistFrac, hipFrac: m.hipFrac, legRatio: m.legRatio, cva: m.cva };
+    var goal = paramsAt(12);
+    window.Avatar.render($("baGhost"), now, null, { ghost: true });
+    window.Avatar.render($("baGoal"), goal, S.faceURL);
+    window.Avatar.render($("baSideNow"), now, null, { ghost: true });
+    window.Avatar.render($("baSideGoal"), goal, S.faceURL);
+
+    var dS = deltaAt("shoulder", 12) * 100, dW = deltaAt("waist", 12) * 100, dH = deltaAt("hip", 12) * 100;
+    function badge(pos, name, v, invert, targetPct) {
+      var abs = Math.abs(v), tgt = Math.abs(targetPct || 0);
+      var reached = tgt > 0.05 && abs >= tgt * 0.95;
+      var txt = abs < 0.05 ? "유지" : (invert ? "−" : "+") + abs.toFixed(1) + "%";
+      var cls = abs < 0.05 ? "keep" : reached ? "done" : (invert ? "down" : "up");
+      return '<span class="ba-badge ' + pos + ' ' + cls + '">' + name + ' <b>' + txt + '</b></span>';
+    }
+    var tg = (S.goal && S.goal.target) || {};
+    var badgesHTML = badge("s", "어깨", dS, false, Math.abs(tg.shoulder || 0) * 100) +
+      badge("w", "허리", dW, true, Math.abs(tg.waist || 0) * 100) +
+      badge("h", "하체", dH, false, Math.abs(tg.hip || 0) * 100);
+    if ($("baBadges")) $("baBadges").innerHTML = badgesHTML;
+    if ($("baBadgesSide")) $("baBadgesSide").innerHTML = badgesHTML;
+    var overlay = S.baMode !== "side";
+    $("baOverlay").hidden = !overlay;
+    $("baSide").hidden = overlay;
+    if ($("baBadgesSide")) $("baBadgesSide").hidden = overlay;
+    qsa("#baMode .seg").forEach(function (x) {
+      var on = (x.dataset.val === "side") === !overlay;
+      x.classList.toggle("active", on); x.setAttribute("aria-checked", on ? "true" : "false");
+    });
+    if ($("baNote")) {
+      $("baNote").innerHTML = (overlay
+        ? "회색 점선이 지금, 진한 그림이 12주 후입니다."
+        : "왼쪽이 지금, 오른쪽이 12주 후입니다.") +
+        ' <span class="ba-key"><i class="k-down"></i>감소 <i class="k-up"></i>증가 <i class="k-done"></i>목표 도달</span>';
+    }
+  }
+
+  /* ---------- 게임 스탯창 (내 체형 탭) ---------- */
+  function renderBodyStats() {
+    var box = $("bodyStatWindow");
+    if (!box || !S.scan || !S.goal || !window.MultiSport) return;
+    var st = window.MultiSport.stats({ sports: orderedSports(), main: S.sportMain, sessions: S.sessions, equal: S.equalSplit, goal: S.goal });
+    var m = S.scan.metrics, g = paramsAt(12);
+    var swr0 = m.shoulderFrac / m.waistFrac, swr1 = g.shoulderFrac / g.waistFrac;
+    var dS = deltaAt("shoulder", 12) * 100, dW = deltaAt("waist", 12) * 100, dH = deltaAt("hip", 12) * 100;
+    function seg(n) {
+      return [0, 1, 2].map(function (i) { return '<i class="' + (i < n ? "on" : "") + '"></i>'; }).join("");
+    }
+    function arw(n) { return n ? "▲▲▲".slice(0, n) : "—"; }
+    var rows = [["심폐", st.cardio], ["상체", st.upper], ["하체", st.lower]].map(function (r) {
+      return '<div class="gw-row"><span class="gw-k">' + r[0] + '</span><span class="gw-bar">' + seg(r[1]) + '</span><span class="gw-v">' + arw(r[1]) + '</span></div>';
+    }).join("");
+    rows += '<div class="gw-row' + (st.fatigueWarn ? " warn" : "") + '"><span class="gw-k">피로주의</span><span class="gw-bar">' + seg(st.fatigue) + '</span><span class="gw-v">' + (st.fatigueWarn ? "⚠️" : "여유") + '</span></div>';
+    rows += '<div class="gw-nums">' +
+      '<div><span>어깨/허리</span><b class="num">' + swr0.toFixed(2) + ' → ' + swr1.toFixed(2) + '</b></div>' +
+      '<div><span>허리 폭</span><b class="num ' + (dW > 0.05 ? "down" : "keep") + '">' + (dW > 0.05 ? "−" + dW.toFixed(1) + "%" : "유지") + '</b></div>' +
+      '<div><span>어깨 폭</span><b class="num ' + (dS > 0.05 ? "up" : "keep") + '">' + (dS > 0.05 ? "+" + dS.toFixed(1) + "%" : "유지") + '</b></div>' +
+      '<div><span>하체 폭</span><b class="num ' + (dH > 0.05 ? "up" : "keep") + '">' + (dH > 0.05 ? "+" + dH.toFixed(1) + "%" : "유지") + '</b></div>' +
+      '</div>';
+    box.innerHTML = rows;
+    if ($("statLv")) $("statLv").textContent = S.goal.code + " · 12주 목표";
+  }
+
+  /* ---------- 오늘 자극 부위 미니 실루엣 (Hevy식) ---------- */
+  function todayParts() {
+    var g = S.todayQ ? S.todayQ.daily.filter(function (x) { return x.key === "main"; })[0] : null;
+    if (!g) return [];
+    var upper = false, lower = false;
+    g.items.forEach(function (it) {
+      var site = it.site || "";
+      if (["shoulder", "lat", "lowTrap", "chest"].indexOf(site) >= 0) upper = true;
+      if (["thigh", "glute", "midGlute", "ham"].indexOf(site) >= 0) lower = true;
+    });
+    if (upper && lower) return ["full"];
+    if (upper) return ["upper", "core"];
+    if (lower) return ["lower", "core"];
+    return ["core"];
+  }
+
+  function renderMuscle() {
+    var svg = $("muscleMap");
+    if (!svg) return;
+    var parts = todayParts();
+    function on(k) { return parts.indexOf(k) >= 0 || parts.indexOf("full") >= 0; }
+    function c(k) { return "mm " + k + (on(k) ? " on" : ""); }
+    svg.innerHTML =
+      '<circle class="mm head" cx="30" cy="7" r="4.4"/>' +
+      '<path class="' + c("upper") + '" d="M17 13 L43 13 L45 20 L33 22 L27 22 L15 20 Z"/>' +
+      '<path class="' + c("upper") + '" d="M22 22 L38 22 L39 32 L21 32 Z"/>' +
+      '<path class="' + c("upper") + '" d="M16 13 L11 36 L14.5 37 L20 22 Z"/>' +
+      '<path class="' + c("upper") + '" d="M44 13 L49 36 L45.5 37 L40 22 Z"/>' +
+      '<path class="' + c("core") + '" d="M21 32 L39 32 L37 44 L23 44 Z"/>' +
+      '<path class="' + c("lower") + '" d="M21 44 L39 44 L38 50 L22 50 Z"/>' +
+      '<path class="' + c("lower") + '" d="M23 50 L29 50 L28 70 L24 70 Z"/>' +
+      '<path class="' + c("lower") + '" d="M31 50 L37 50 L36 70 L32 70 Z"/>' +
+      '<path class="' + c("lower") + '" d="M24 71 L28 71 L27 90 L25 90 Z"/>' +
+      '<path class="' + c("lower") + '" d="M32 71 L36 71 L35 90 L33 90 Z"/>';
+    var legend = $("muscleLegend");
+    if (!legend) return;
+    var full = parts.indexOf("full") >= 0;
+    legend.innerHTML = [["upper", "상체"], ["lower", "하체"], ["core", "코어"]].map(function (p) {
+      var a = full || parts.indexOf(p[0]) >= 0;
+      return '<span class="ml ' + p[0] + (a ? " on" : "") + '"><i></i>' + p[1] + '</span>';
+    }).join("") + '<span class="ml full' + (full ? " on" : "") + '">전신</span>';
+  }
+
   function renderStep5() {
     if (!S.scan.metrics) S.scan.metrics = window.Analysis.selfReport(profile(), S.selfState || "normal").metrics;
     if (!S.goal) {
       if (S.rec) { S.goal = S.rec.primary; } else { S.goal = null; }
     }
-    if (!S.goal) { toast("먼저 목표를 선택해 주세요."); goStep(4); return; }
+    if (!S.goal) { toast("먼저 목표를 선택해 주세요."); goOnb(3); return; }
 
     $("goalName").textContent = S.goal.name;
     renderRoadmap();
@@ -1365,6 +2045,8 @@
     renderMulti();
     renderTimeline(true);
     renderQuests();
+    renderToday();
+    renderBA();
     renderDup();
     renderCustom();
     renderTitles();
@@ -1400,7 +2082,43 @@
         var b = e.target.closest("[data-sol]"); if (!b) return;
         S.multiSolution = (S.multiSolution === b.dataset.sol) ? "auto" : b.dataset.sol;
         renderMulti();
-        toast(S.multiSolution === "auto" ? "기본 배분으로 돌아왔습니다." : "선택한 해법으로 주간·월간 배분을 다시 짰습니다.");
+        toast(S.multiSolution === "auto" ? "기본 배분으로 돌아왔습니다." : "선택한 해법으로 주간 배분을 다시 짰습니다.");
+      });
+
+      /* 오늘 원터치 — 종목 필터 · 컨디션 · 장소 · 부위 조심 */
+      $("filterChips").addEventListener("click", function (e) {
+        var b = e.target.closest("[data-filter]"); if (!b) return;
+        S.filterSport = b.dataset.filter;
+        renderQuests(); renderToday(); renderMulti();
+        toast(S.filterSport === "all" ? "전체 종목으로 돌아왔습니다." : (window.MultiSport ? window.MultiSport.label(S.filterSport) : S.filterSport) + "만 오늘 루틴으로 바꿨습니다.");
+      });
+      $("condChips").addEventListener("click", function (e) {
+        var b = e.target.closest("[data-cond]"); if (!b) return;
+        S.condition = b.dataset.cond;
+        if (S.condition !== "tired") S.boost = false;
+        renderQuests(); renderToday(); renderMulti();
+      });
+      $("btnHomeOnly").addEventListener("click", function () {
+        S.homeOnly = !S.homeOnly;
+        renderQuests(); renderToday(); renderMulti();
+        toast(S.homeOnly ? "오늘만 집(맨몸) 루틴으로 바꿨습니다." : "원래 환경으로 돌아왔습니다.");
+      });
+      $("jointChips").addEventListener("click", function (e) {
+        var b = e.target.closest("[data-joint]"); if (!b) return;
+        var j = b.dataset.joint, i = S.joints.indexOf(j);
+        if (i >= 0) S.joints.splice(i, 1); else S.joints.push(j);
+        renderQuests(); renderToday(); renderMulti();
+      });
+      $("btnBoost").addEventListener("click", function () {
+        S.boost = true;
+        S.condition = "good";
+        renderQuests(); renderToday(); renderMulti();
+        toast("몸이 풀렸군요 — 정상 강도로 올렸습니다(+1세트).");
+      });
+      $("baMode").addEventListener("click", function (e) {
+        var b = e.target.closest("[data-val]"); if (!b) return;
+        S.baMode = b.dataset.val;
+        renderBA();
       });
       [["timeRange5", "range5"], ["timeNum5", "num5"]].forEach(function (pair) {
         var id = pair[0], src = pair[1];
@@ -1492,9 +2210,24 @@
     $("arrivalText").textContent = arr + " (목표: " + S.goal.name + ")";
   }
 
+  function questState() {
+    var sports = S.filterSport && S.filterSport !== "all" ? [S.filterSport] : orderedSports();
+    return {
+      envs: S.homeOnly ? ["home"] : S.envs,
+      level: S.level,
+      sports: sports,
+      sportMain: sports[0] || "none",
+      sessions: S.sessions,
+      sessionMin: S.sessionMin,
+      multiSolution: S.equalSplit ? "auto" : S.multiSolution,
+      scanDone: S.scanDone, profileDone: S.profileDone, questDone: S.questDone
+    };
+  }
+
   function renderQuests() {
-    var q = window.Quests.build(S, S.goal);
+    var q = window.Quests.build(questState(), S.goal, { condition: S.condition, boost: S.boost, joints: S.joints });
     S.plan = q.plan;
+    S.todayQ = q;
     var mainGroup = q.daily.filter(function (g) { return g.key === "main"; })[0];
     S.customMain = mainGroup ? mainGroup.items.slice() : [];
     if ($("questPlanBadge")) $("questPlanBadge").textContent = q.plan.target + "분 · " + q.daily.length + "단계";
@@ -1510,7 +2243,8 @@
 
     /* 본운동은 세트 버튼으로 1세트씩 체크하고, 옆 초 버튼으로 휴식을 시작합니다. */
     S.setTotals = {};
-    var planSig = q.plan.target + "|" + (S.customMain || []).map(function (it) { return it.name; }).join(",");
+    var planSig = q.plan.target + "|" + (S.customMain || []).map(function (it) { return it.name; }).join(",") +
+      "|" + S.filterSport + "|" + S.condition + "|" + (S.boost ? "b" : "") + "|" + S.joints.join(",") + "|" + (S.homeOnly ? "h" : "");
     if (S.setSig && S.setSig !== planSig) {
       Object.keys(S.setMap).forEach(function (k) { if (k.indexOf("main") === 0) delete S.setMap[k]; });
       if (window.Progress) window.Progress.saveSets(S.setMap);
@@ -1525,9 +2259,10 @@
         '<ul class="daily">' + g.items.map(function (d, i) {
           var key = g.key + i;
           var guide = '<button type="button" class="ex-info" data-guide="' + esc(d.name) + '" aria-label="' + esc(d.name) + ' 자세 보기" title="자세 보기">?</button>';
+          var safeTag = d.safe ? ' <span class="badge warn" style="font-weight:700">교체</span>' : "";
           if (g.key !== "main") {
             var id = "q" + key;
-            return '<li class="q-item" data-item="' + key + '"><input type="checkbox" id="' + id + '" data-quest="1"><label for="' + id + '"><b>' + d.name + '</b><small>' + d.detail + '</small></label>' + guide + '</li>';
+            return '<li class="q-item" data-item="' + key + '"><input type="checkbox" id="' + id + '" data-quest="1"><label for="' + id + '"><b>' + d.name + safeTag + '</b><small>' + d.detail + '</small></label>' + guide + '</li>';
           }
           var total = setsOf(d.detail, q.plan.micro);
           S.setTotals[key] = total;
@@ -1537,7 +2272,7 @@
             pips += '<button type="button" class="set-pip' + (si <= done ? " on" : "") + '" data-item="' + key + '" data-set="' + si + '" aria-pressed="' + (si <= done ? "true" : "false") + '" aria-label="' + esc(d.name) + " " + si + '세트 완료">' + si + '</button>';
           }
           return '<li class="q-item has-sets' + (total > 0 && done >= total ? " done" : "") + '" data-item="' + key + '" data-main="1">' +
-            '<div class="q-top"><b>' + d.name + '</b>' + guide + '</div>' +
+            '<div class="q-top"><b>' + d.name + safeTag + '</b>' + guide + '</div>' +
             '<small>' + d.detail + '</small>' +
             '<div class="set-row">' +
             '<div class="set-pips" role="group" aria-label="' + esc(d.name) + ' 세트 완료">' + pips + '</div>' +
@@ -1747,7 +2482,7 @@
       $("customResult").scrollIntoView({ block: "nearest" });
       toast("이 루틴으로 진행합니다. 끝나면 결과만 남겨 주세요.");
     });
-    ["perfChips", "condChips"].forEach(function (id) {
+    ["perfChips", "condChipsCustom"].forEach(function (id) {
       $(id).addEventListener("click", function (e) {
         var b = e.target.closest("[data-val]"); if (!b) return;
         qsa(".chip", this).forEach(function (x) {
@@ -1774,7 +2509,7 @@
     if (hint) {
       hint.innerHTML = S.level === "adv"
         ? "상급은 자기 루틴이 있습니다. 추천과 달라도 <b>수정을 요구하지 않고 그대로 둡니다</b>. 부상·과부하 신호만 부드럽게 짚고, 수행 결과를 학습 데이터로 저장합니다."
-        : "추천 루틴을 그대로 써도 되고, 본인 방식으로 바꿔도 됩니다. 위 <b>체온·가동성·웜업 세트</b>는 그대로 두고 <b>본운동만</b> 바꿉니다. 바꾸면 코치 관점의 보완점만 알려 드리고, 결정은 본인이 합니다.";
+        : "추천 루틴을 그대로 써도 되고, 본인 방식으로 바꿔도 됩니다. 오늘 운동의 <b>체온·가동성·웜업 세트</b>는 그대로 두고 <b>본운동만</b> 바꿉니다. 바꾸면 코치 관점의 보완점만 알려 드리고, 결정은 본인이 합니다.";
     }
     var rev = $("btnReview");
     if (rev) rev.textContent = S.level === "adv" ? "부상·과부하만 점검" : "코치 검토받기";
@@ -1932,6 +2667,10 @@
         updatePreview();
       });
       ["fbGood", "fbBad", "fbName", "fbContact"].forEach(function (id) {
+        $(id).addEventListener("focus", function () {
+          var el = $(id);
+          setTimeout(function () { try { el.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) { /* noop */ } }, 260);
+        });
         $(id).addEventListener("input", function () {
           S.fbGood = $("fbGood").value; S.fbBad = $("fbBad").value;
           S.fbName = $("fbName").value; S.fbContact = $("fbContact").value;
@@ -2005,28 +2744,47 @@
 
     $("ctaMain").addEventListener("click", function () {
       if (this.disabled) return;
-      if (S.step === 1) {
+      if (S.onb === "1") {
         S.profileDone = true;
-        goStep(2);
-      } else if (S.step === 2) {
-        if (!S.files.length) { toast("영상·사진을 올리거나 촬영 없이 시작해 주세요."); return; }
-        S.scanRun = false;
-        goStep(3);
-      } else if (S.step === 3) {
+        goOnb(2);
+      } else if (S.onb === "2") {
+        if (!S.scan && !S.shapeId && S.files.length) {
+          S.scanRun = false; goOnb("2b"); runScan(S.source); return;
+        }
+        if (!S.scan && !S.shapeId) { toast("촬영하거나 지금 체형 그림을 먼저 골라 주세요."); return; }
+        goOnb(3);
+      } else if (S.onb === "2b") {
         if (!S.scan) return;
-        goStep(4);
-      } else if (S.step === 4) {
-        if (!S.goal) { toast("카탈로그에서 목표를 하나 선택해 주세요."); return; }
-        goStep(5);
-      } else if (S.step === 5) {
-        goStep(6);
-      } else if (S.step === 6) {
-        resetAll();
+        goOnb(3);
+      } else {
+        finishOnb();
       }
     });
 
     $("ctaBack").addEventListener("click", function () {
-      if (S.step > 1) goStep(S.step - 1);
+      if (S.onb === "2") goOnb(1);
+      else if (S.onb === "2b") goOnb(2);
+      else if (S.onb === "3") goOnb(2);
+    });
+
+    $("tabbar").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-tab]");
+      if (!b) return;
+      goTab(b.dataset.tab);
+    });
+
+    $("onbCancel").addEventListener("click", function () {
+      S.onbEdit = false;
+      if (S.appRendered) enterMain("body");
+      else goOnb(1);
+    });
+
+    $("btnRetakeSurvey").addEventListener("click", function () {
+      openSheet("설문 다시 설정?", "<p class='small'>체중·환경·종목을 다시 고릅니다. 저장한 운동 기록(출석 도장)은 그대로 남습니다.</p>", "다시 설정", function () {
+        S.onbEdit = true;
+        $("onbCancel").hidden = false;
+        goOnb(1);
+      });
     });
 
     $("btnReset").addEventListener("click", function () {
@@ -2056,11 +2814,20 @@
 
     if (window.Progress) S.setMap = window.Progress.setsToday();
 
-    refreshCTA();
+    renderMiniPreview();
+
+    var saved = loadOnboarding();
+    var restored = false;
+    if (saved) {
+      try { restored = applySaved(saved); } catch (e) { restored = false; }
+    }
+    if (restored) enterMain("today");
+    else { $("onbCancel").hidden = true; goOnb(1); }
   }
 
   function resetAll() {
     clearFace();
+    clearOnboarding();
     window.location.reload();
   }
 
