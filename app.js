@@ -1,0 +1,983 @@
+/* ============================================================
+   체형스캔 BETA — 화면 흐름(Step 1~6)
+   ============================================================ */
+(function () {
+  "use strict";
+
+  var CFG = window.APP_CONFIG;
+  var TIMES = [0, 4, 12, 26, 52];
+  var TIME_LABEL = ["현재", "4주", "12주", "6개월", "1년"];
+  var CAP12 = { waist: CFG.caps.waist, shoulder: CFG.caps.shoulder, hip: CFG.caps.hip };
+  var CAPABS = { waist: 0.10, shoulder: 0.018, hip: 0.040 };
+
+  var S = {
+    step: 1,
+    gender: "male", height: 175, weight: 72, sport: "none", sessions: 3,
+    level: "starter", envs: ["home"], sessionMin: 40,
+    consent: false, faceOn: false, faceURL: null,
+    files: [], source: null,
+    scan: null, scanBusy: false, scanRun: false,
+    rec: null, goal: null,
+    timeIdx: 0, lastParams: null,
+    effort: { freq: 3, diet: "80", sleep: "hi" },
+    rating: 0, intent: null,
+    selfState: "normal",
+    custom: { open: false, rows: [], review: null, started: false, done: false, perf: "same", cond: "ok", note: "" },
+    profileDone: false, scanDone: false, questDone: false
+  };
+
+  function $(id) { return document.getElementById(id); }
+  function qsa(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function fmt(v, d) { return (v == null || isNaN(v)) ? "—" : Number(v).toFixed(d == null ? 2 : d); }
+  function bmi() { var h = S.height / 100; return S.weight / (h * h); }
+  function profile() {
+    return {
+      gender: S.gender, height: S.height, weight: S.weight, bmi: bmi(),
+      sport: S.sport, sessions: S.sessions, level: S.level,
+      envs: S.envs.slice(), selfState: S.selfState, sessionMin: S.sessionMin
+    };
+  }
+
+  var toastTimer = null;
+  function toast(msg) {
+    var t = $("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove("show"); }, 2400);
+  }
+
+  /* ================= 상태 표시 ================= */
+  function goStep(n) {
+    S.step = n;
+    qsa(".step").forEach(function (el) {
+      el.classList.toggle("active", Number(el.dataset.step) === n);
+    });
+    $("stepCount").textContent = n + " / 6";
+    $("progressFill").style.width = (n / 6 * 100).toFixed(2) + "%";
+    refreshCTA();
+    try { window.scrollTo({ top: 0, behavior: "auto" }); } catch (e) { window.scrollTo(0, 0); }
+    if (n === 2) onEnterStep2();
+    if (n === 3 && !S.scanRun && S.source && S.source !== "skip") runScan(S.source);
+    if (n === 4) renderStep4();
+    if (n === 5) renderStep5();
+    if (n === 6) renderStep6();
+  }
+
+  function refreshCTA() {
+    var b = $("ctaMain"), back = $("ctaBack"), hint = $("ctaHint");
+    back.style.display = S.step > 1 ? "" : "none";
+    back.disabled = false;
+    b.disabled = false;
+    var label = "";
+    switch (S.step) {
+      case 1:
+        label = "다음: 촬영 가이드";
+        b.disabled = !S.consent;
+        hint.textContent = S.consent ? "" : "개인정보 안내에 동의하면 다음으로 넘어갑니다.";
+        break;
+      case 2:
+        label = "분석 시작";
+        b.disabled = !S.files.length;
+        hint.textContent = S.files.length
+          ? (S.files[0].type.indexOf("video") === 0 ? "영상 1개로 5각도를 자동 선별합니다." : "사진에서 5각도를 자동 선별합니다.")
+          : "영상·사진을 올리거나, 촬영 없이 바로 시작할 수 있습니다.";
+        break;
+      case 3:
+        label = "기록 보기";
+        b.disabled = S.scanBusy || !S.scan;
+        hint.textContent = S.scanBusy ? "분석 중입니다. 이 화면을 닫지 마세요." : "분석 결과를 확인하세요.";
+        break;
+      case 4:
+        label = "이 방향으로 진행";
+        b.disabled = !S.goal;
+        hint.textContent = S.goal ? "" : "카탈로그에서 최종 목표를 하나 선택하세요.";
+        break;
+      case 5:
+        label = "베타 후기 남기기";
+        hint.textContent = "미리보기와 퀘스트는 목표를 바꾸면 다시 계산됩니다.";
+        break;
+      case 6:
+        label = "처음부터 다시 체험";
+        hint.textContent = "후기는 위 버튼으로 보내 주세요.";
+        break;
+    }
+    b.textContent = label;
+  }
+
+  /* ================= STEP 1 ================= */
+  function bindStep1() {
+    $("genderSeg").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-val]"); if (!b) return;
+      S.gender = b.dataset.val;
+      qsa(".seg", $("genderSeg")).forEach(function (x) {
+        var on = x === b; x.classList.toggle("active", on); x.setAttribute("aria-checked", on ? "true" : "false");
+      });
+      updateBmi();
+    });
+
+    ["height", "weight"].forEach(function (k) {
+      $(k).addEventListener("input", function () {
+        var v = parseFloat(this.value);
+        if (isNaN(v)) return;
+        if (k === "height") S.height = clamp(v, 130, 210);
+        else S.weight = clamp(v, 35, 160);
+        updateBmi();
+      });
+    });
+
+    $("sportChips").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-val]"); if (!b) return;
+      S.sport = b.dataset.val;
+      qsa(".chip", this).forEach(function (x) {
+        var on = x === b; x.classList.toggle("active", on); x.setAttribute("aria-checked", on ? "true" : "false");
+      });
+      if (S.rec) { S.rec = null; S.goal = null; }
+    });
+
+    $("levelSeg").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-val]"); if (!b) return;
+      S.level = b.dataset.val;
+      qsa(".seg", this).forEach(function (x) {
+        var on = x === b; x.classList.toggle("active", on); x.setAttribute("aria-checked", on ? "true" : "false");
+      });
+      S.rec = null; S.goal = null;
+    });
+
+    $("envChips").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-val]"); if (!b) return;
+      var v = b.dataset.val, i = S.envs.indexOf(v);
+      if (i >= 0) {
+        if (S.envs.length === 1) { toast("운동 환경은 최소 한 곳이 필요합니다."); return; }
+        S.envs.splice(i, 1);
+      } else {
+        S.envs.push(v);
+      }
+      qsa(".chip", this).forEach(function (x) {
+        var on = S.envs.indexOf(x.dataset.val) >= 0;
+        x.classList.toggle("active", on); x.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+      S.rec = null; S.goal = null;
+    });
+
+    $("sessStep").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-d]"); if (!b) return;
+      S.sessions = clamp(S.sessions + Number(b.dataset.d), 1, 5);
+      $("sessVal").textContent = "주 " + S.sessions + "회";
+      S.rec = null; S.goal = null;
+    });
+
+    $("timeSeg").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-val]"); if (!b) return;
+      S.sessionMin = Number(b.dataset.val);
+      qsa(".seg", this).forEach(function (x) {
+        var on = x === b; x.classList.toggle("active", on); x.setAttribute("aria-checked", on ? "true" : "false");
+      });
+    });
+
+    $("consentMain").addEventListener("change", function () {
+      S.consent = this.checked;
+      refreshCTA();
+    });
+
+    $("faceToggle").addEventListener("change", function () {
+      S.faceOn = this.checked;
+      $("faceBox").hidden = !this.checked;
+      if (!this.checked) clearFace();
+    });
+
+    $("faceFile").addEventListener("change", function () {
+      var f = this.files && this.files[0]; if (!f) return;
+      var r = new FileReader();
+      r.onload = function () {
+        S.faceURL = String(r.result);
+        $("facePreview").src = S.faceURL;
+        $("facePreviewRow").hidden = false;
+        toast("얼굴은 이 기기 메모리에만 있습니다.");
+      };
+      r.readAsDataURL(f);
+    });
+
+    $("faceClear").addEventListener("click", clearFace);
+    updateBmi();
+  }
+
+  function clearFace() {
+    S.faceURL = null;
+    $("facePreviewRow").hidden = true;
+    $("facePreview").removeAttribute("src");
+    if ($("faceFile")) $("faceFile").value = "";
+  }
+
+  function updateBmi() {
+    var b = bmi();
+    var word = b < 18.5 ? "낮은 편" : b < 23 ? "정상 범위" : b < 25 ? "과체중 경계" : "높은 편";
+    $("bmiHint").textContent = "BMI " + b.toFixed(1) + " · " + word + " (기록용 참고값, 체지방률은 계산하지 않습니다)";
+  }
+
+  /* ================= STEP 2 ================= */
+  function bindStep2() {
+    $("mediaInput").addEventListener("change", function () {
+      S.files = Array.prototype.slice.call(this.files || []);
+      S.scan = null; S.scanRun = false; S.rec = null; S.goal = null;
+      if (!S.files.length) {
+        $("fileStatus").textContent = "아직 선택한 파일이 없습니다.";
+        S.source = null;
+      } else {
+        var v = S.files.filter(function (f) { return f.type.indexOf("video") === 0; });
+        var im = S.files.filter(function (f) { return f.type.indexOf("image") === 0; });
+        S.source = v.length ? "video" : "photos";
+        $("fileStatus").textContent = v.length
+          ? "선택됨: " + v[0].name + " · " + (v[0].size / 1048576).toFixed(1) + "MB"
+          : "선택됨: 사진 " + Math.min(im.length, 5) + "장" + (im.length > 5 ? " (앞 5장만 사용)" : "");
+      }
+      refreshCTA();
+    });
+
+    $("btnDemo").addEventListener("click", function () {
+      S.files = []; S.source = "demo"; S.scanRun = false; S.rec = null; S.goal = null;
+      goStep(3);
+    });
+
+    $("selfChips").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-val]"); if (!b) return;
+      S.selfState = b.dataset.val;
+      qsa(".chip", this).forEach(function (x) {
+        var on = x === b; x.classList.toggle("active", on); x.setAttribute("aria-checked", on ? "true" : "false");
+      });
+    });
+
+    $("btnSkipScan").addEventListener("click", function () {
+      S.source = "skip";
+      S.scan = window.Analysis.selfReport(profile(), S.selfState);
+      S.scanRun = true; S.rec = null; S.goal = null;
+      goStep(4);
+      toast("촬영 없이 진행합니다. 언제든 스캔을 추가할 수 있어요.");
+    });
+  }
+
+  function onEnterStep2() {
+    var home = S.envs.indexOf("home") >= 0;
+    $("splitHomeNote").hidden = !home;
+    $("splitCard").style.borderColor = home ? "#bfe6df" : "";
+    $("splitCard").style.background = home ? "linear-gradient(180deg,#f7fdfc,#fff)" : "";
+    $("fileStatus").textContent = S.files.length ? $("fileStatus").textContent : "아직 선택한 파일이 없습니다.";
+  }
+
+  /* ================= STEP 3 ================= */
+  function setScanProgress(pct, title, sub) {
+    $("scanRing").style.setProperty("--p", Math.round(pct) + "%");
+    $("scanPct").textContent = Math.round(pct) + "%";
+    if (title) $("scanTitle").textContent = title;
+    if (sub != null) $("scanSub").textContent = sub;
+    var marks = [["load", 22], ["frames", 52], ["pose", 78], ["select", 94], ["measure", 100]];
+    qsa("#scanList li").forEach(function (li) {
+      var need = 0;
+      marks.forEach(function (m) { if (m[0] === li.dataset.k) need = m[1]; });
+      li.classList.toggle("done", pct >= need);
+      li.classList.remove("active");
+    });
+    var next = null;
+    for (var i = 0; i < marks.length; i++) { if (pct < marks[i][1]) { next = marks[i][0]; break; } }
+    if (next) { var el = qsa('#scanList li[data-k="' + next + '"]')[0]; if (el) el.classList.add("active"); }
+  }
+
+  function resetScanUI() {
+    S.scanBusy = true;
+    $("frameGrid").innerHTML = "";
+    $("frameNote").textContent = "";
+    $("gateCard").innerHTML = "";
+    $("engineNotice").hidden = true;
+    setScanProgress(2, "준비 중", "포즈 엔진을 불러옵니다.");
+    refreshCTA();
+  }
+
+  function runScan(mode) {
+    S.scanRun = true;
+    resetScanUI();
+    var p = profile();
+
+    if (mode === "demo") {
+      var t0 = Date.now();
+      var iv = setInterval(function () {
+        var k = clamp((Date.now() - t0) / 1100, 0, 1);
+        var pct = 8 + k * 88;
+        var title = pct < 30 ? "샘플 프레임 준비" : pct < 60 ? "포즈·각도 예시 계산" : pct < 90 ? "5각도 선별" : "비율 정리";
+        setScanProgress(pct, title, "샘플 데모로 화면 흐름을 재생합니다.");
+      }, 90);
+      setTimeout(function () {
+        clearInterval(iv);
+        setScanProgress(100, "분석 완료", "샘플 결과입니다.");
+        finishScan(window.Analysis.demo(p));
+      }, 1200);
+      return;
+    }
+
+    var isVideo = mode === "video";
+    var hooks = {
+      onStage: function (name) { setScanProgress(12, "포즈 엔진 준비", name + " 중…"); },
+      onFrame: function (frac, count) {
+        var pct = 26 + frac * 58;
+        setScanProgress(pct, count ? "프레임 " + count + "개 분석" : "프레임 분석",
+          isVideo ? "영상에서 5각도를 찾는 중입니다." : "사진에서 각도를 찾는 중입니다.");
+      }
+    };
+
+    var runner = isVideo
+      ? window.Analysis.analyzeVideo(S.files[0], hooks)
+      : window.Analysis.analyzeImages(S.files, hooks);
+
+    runner.then(function (res) {
+      setScanProgress(100, "5각도 선별 완료", "비율과 신뢰도를 정리했습니다.");
+      finishScan(res);
+    }).catch(function (err) {
+      var fb = window.Analysis.fallback(p, (err && err.message) || "unknown");
+      $("engineNotice").hidden = false;
+      $("engineNoticeText").textContent = "엔진을 불러오지 못했습니다(" + ((err && err.message) || "unknown") + "). 화면 체험용 간이 추정으로 진행합니다.";
+      setScanProgress(100, "간이 모드", "엔진 없이 화면을 이어갑니다.");
+      finishScan(fb, true);
+      toast("엔진을 불러오지 못해 간이 모드로 진행합니다.");
+    });
+  }
+
+  function finishScan(res, failed) {
+    S.scan = res;
+    S.scanBusy = false;
+    S.rec = null; S.goal = null;
+    S.scanDone = res.engine === "mediapipe" && res.gate && res.gate.passed >= 4;
+    renderFrames(res);
+    renderGate(res, failed);
+    refreshCTA();
+  }
+
+  function renderFrames(res) {
+    var box = $("frameGrid");
+    box.innerHTML = "";
+    res.picks.forEach(function (pk) {
+      var d = document.createElement("div");
+      d.className = "frame";
+      d.innerHTML =
+        (pk.thumb ? '<img src="' + pk.thumb + '" alt="' + pk.label + ' 프레임">' : '<div style="display:grid;place-items:center;height:100%;font-size:11px;color:#8b98a8">' + (pk.ok ? "샘플" : "없음") + '</div>') +
+        '<span class="cap">' + pk.label + '</span>' +
+        (pk.thumb || pk.ok ? '<span class="q ' + (pk.ok ? "ok" : "fail") + '"></span>' : "");
+      box.appendChild(d);
+    });
+    $("frameNote").textContent = res.mode === "demo"
+      ? "샘플 프레임입니다. 실제 스캔에서는 내 영상에서 뽑은 5장이 표시됩니다."
+      : "선별된 5장입니다. 초록 점은 품질 확인 통과, 주황 점은 다시 찍으면 좋은 각도입니다.";
+  }
+
+  function renderGate(res, failed) {
+    var box = $("gateCard");
+    var html = "";
+    if (res.mode === "demo") {
+      html = '<div class="notice"><span>🎬</span><span><b>샘플 데모</b>로 계산했습니다. 촬영 없이 UI·추천·아바타·퀘스트 흐름을 끝까지 보는 용도이며, 내 몸의 측정값이 아닙니다.</span></div>';
+    } else if (res.mode === "skip") {
+      html = '<div class="notice warn"><span>⏭</span><span><b>촬영 없이 진행 중</b> · 원할 때 언제든 스캔을 추가할 수 있습니다. 아래 비율은 입력 1문항으로 계산한 <b>예시 값</b>입니다.</span></div>';
+    } else if (res.mode === "fallback") {
+      html = '<div class="notice warn"><span>⚠️</span><span>포즈 엔진을 불러오지 못해 <b>간이 모드</b>로 진행합니다. 측정값이 아니며, 다시 시도하면 정상 분석으로 바뀝니다.</span></div>';
+    } else if (res.gate.passed === 5) {
+      html = '<div class="notice ok"><span>✅</span><span><b>5각도 확보</b> · 품질 확인 통과 (최대 각도 오차 ' + res.gate.maxErr + '°, 허용 12°) · 이번 스캔 신뢰도 <b>' + res.reliability + '</b></span></div>';
+    } else {
+      var miss = res.picks.filter(function (p) { return !p.ok; });
+      var photoMode = res.mode === "photos";
+      html = '<div class="notice warn"><span>📷</span><span><b>' + res.gate.passed + '/5 각도 확보</b> — ' +
+        miss.map(function (m) { return m.label + "(" + m.why + ")"; }).join(", ") +
+        (photoMode
+          ? '. 사진을 더 올리면 각도가 채워집니다. 지금도 1장으로 추천·미리보기를 볼 수 있습니다.'
+          : '. 회전을 더 천천히 하거나 정면·측면에서 2초 정지해 다시 찍으면 채워집니다. 이 기록으로도 계속 볼 수 있습니다.') +
+        '</span></div>';
+    }
+    if (res.notes && res.notes.length) {
+      html += '<div class="card tight"><p class="tiny" style="margin:0">' + res.notes.map(function (n) { return "· " + n; }).join("<br>") + '</p></div>';
+    }
+    if (res.mode === "video" || res.mode === "photos" || res.mode === "fallback") {
+      html += '<div class="btn-row" style="margin-bottom:14px">' +
+        '<button type="button" class="btn btn-outline btn-sm" id="btnRetake">다시 찍기</button>' +
+        (res.gate.passed < 5 ? '<button type="button" class="btn btn-outline btn-sm" id="btnAddScan">스캔 추가</button>' : '') +
+        '</div>';
+    }
+    box.innerHTML = html;
+
+    var rt = $("btnRetake");
+    if (rt) rt.addEventListener("click", function () { goStep(2); });
+    var as = $("btnAddScan");
+    if (as) as.addEventListener("click", function () { goStep(2); });
+  }
+
+  /* ================= STEP 4 ================= */
+  function renderStep4() {
+    if (!S.scan) { S.scan = window.Analysis.demo(profile()); }
+    if (!S.scan.metrics) S.scan.metrics = window.Analysis.selfReport(profile(), S.selfState || "normal").metrics;
+    if (!S.rec) S.rec = window.Recommend.build(S.scan.metrics, profile());
+
+    renderBanner();
+    renderMetrics();
+
+    var p = S.rec.primary;
+    $("recPrimary").innerHTML =
+      '<div class="rec-head"><div><span class="rec-rank">1순위 추천</span>' +
+      '<h3 class="rec-title">' + p.code + ". " + p.name + '</h3>' +
+      '<p class="rec-sub">' + p.tag + " · " + p.desc + '</p></div>' +
+      '<span class="badge">AI 제안</span></div>' +
+      '<ul class="rec-why">' +
+      '<li><span class="lbl">관찰</span><span>' + p.why.obs + '</span></li>' +
+      '<li><span class="lbl">이유</span><span>' + p.why.why + '</span></li>' +
+      '<li><span class="lbl">기간</span><span>' + p.why.period + '</span></li>' +
+      '<li><span class="lbl">리스크</span><span>' + p.why.risk + '</span></li>' +
+      '</ul>' +
+      '<div class="scores">' + scoreBars(p) + '</div>' +
+      '<button type="button" class="btn btn-dark btn-sm" data-pick="' + p.id + '" style="margin-top:14px">이 방향으로 할게요</button>';
+
+    $("recAlts").innerHTML = S.rec.alts.map(function (a) {
+      return '<button type="button" class="alt-card" data-pick="' + a.id + '">' +
+        '<span class="t"><span>' + a.code + ". " + a.name + '</span><span class="badge gray">' + a.tag + '</span></span>' +
+        '<span class="d">' + a.why.why + '</span></button>';
+    }).join("");
+
+    renderCatalog();
+
+    if (!S.bound4) {
+      S.bound4 = true;
+      $("recPrimary").addEventListener("click", pickHandler);
+      $("recAlts").addEventListener("click", pickHandler);
+      $("catalog").addEventListener("click", pickHandler);
+    }
+  }
+
+  function scoreBars(p) {
+    var rows = [
+      ["가시속도", p.axes.speed], ["골격적합", p.axes.fit],
+      ["실행가능성", p.axes.feas], ["종목정합", p.axes.sport]
+    ];
+    return rows.map(function (r) {
+      return '<div class="score"><span>' + r[0] + '</span><span class="bar"><i style="width:' + Math.round(r[1] * 100) + '%"></i></span><span class="pct">' + Math.round(r[1] * 100) + '</span></div>';
+    }).join("");
+  }
+
+  function renderBanner() {
+    var b = $("modeBanner"), m = S.scan.mode;
+    if (m === "skip") {
+      b.innerHTML = '<div class="notice warn" style="margin-bottom:14px"><span>⏭</span><span><b>촬영 없이 진행 중</b> · 원할 때 언제든 스캔을 추가할 수 있습니다. 지금 보이는 비율은 입력한 자기 상태로 계산한 예시입니다. <button type="button" class="ghost" id="bannerScan" style="padding:2px 4px;font-size:12px;font-weight:800;color:#0f766e">스캔 추가하기 →</button></span></div>';
+    } else if (m === "demo") {
+      b.innerHTML = '<div class="notice" style="margin-bottom:14px"><span>🎬</span><span>샘플 데모로 보고 있습니다. 실제 내 기록으로 바꾸려면 <button type="button" class="ghost" id="bannerScan" style="padding:2px 4px;font-size:12px;font-weight:800;color:#0f766e">영상·사진 올리기 →</button></span></div>';
+    } else if (m === "fallback") {
+      b.innerHTML = '<div class="notice warn" style="margin-bottom:14px"><span>⚠️</span><span>간이 모드로 보고 있습니다(엔진 미연결). 다시 시도하려면 <button type="button" class="ghost" id="bannerScan" style="padding:2px 4px;font-size:12px;font-weight:800;color:#0f766e">스캔 추가하기 →</button></span></div>';
+    } else {
+      b.innerHTML = "";
+    }
+    var btn = $("bannerScan");
+    if (btn) btn.addEventListener("click", function () { goStep(2); });
+
+    $("modeNote").textContent = m === "skip"
+      ? "촬영 없이 진행 중 · 예시 비율 기준 · 원할 때 언제든 스캔 추가 가능"
+      : "";
+  }
+
+  function renderMetrics() {
+    var m = S.scan.metrics || {};
+    var items = [
+      ["어깨/허리 폭 (SWR)", fmt(m.swr, 2), ""],
+      ["어깨/골반 폭비", fmt(m.shoulderHip, 2), ""],
+      ["하체 비율", fmt(m.legRatio, 2), ""],
+      ["몸통/허리 폭비", fmt(m.torsoRatio, 2), ""],
+      ["어깨 기울기", fmt(m.shoulderTilt, 1), "°"],
+      ["목 위치(귀–어깨)", fmt(m.cva, 0), "°"]
+    ];
+    $("metricGrid").innerHTML = items.map(function (it) {
+      return '<div class="metric"><span class="k">' + it[0] + '</span><span class="v num">' + it[1] + (it[2] ? "<small>" + it[2] + "</small>" : "") + '</span></div>';
+    }).join("");
+
+    var rel = S.scan.reliability || "—";
+    var badge = $("reliabilityBadge");
+    badge.textContent = "신뢰도 " + rel;
+    badge.className = "badge " + (rel === "보통" ? "gray" : rel === "자기 기록" ? "warn" : "warn");
+
+    if (S.scan.mode === "skip") {
+      $("reliabilityLine").textContent = "사진 없이 입력한 자기 상태로 계산한 예시 비율입니다. 측정값이 아닙니다.";
+      $("reliabilityNote").textContent = "실제 비율은 영상을 올리면 같은 화면에서 바로 다시 계산됩니다.";
+    } else if (S.scan.mode === "demo") {
+      $("reliabilityLine").textContent = "샘플 데모 값입니다. 내 몸의 측정값이 아닙니다.";
+      $("reliabilityNote").textContent = "";
+    } else {
+      $("reliabilityLine").textContent = "이번 스캔 신뢰도: " + rel + " · 절대 cm는 쓰지 않고 비율·추세만 봅니다.";
+      $("reliabilityNote").textContent = "같은 조건(같은 거리·조명·복장)에서 다시 찍은 값과 비교할 때 의미가 생깁니다.";
+    }
+  }
+
+  function renderCatalog() {
+    var items = [];
+    var byId = {};
+    S.rec.all.forEach(function (a) { byId[a.id] = a; });
+
+    ["A", "B", "C", "D", "E"].forEach(function (id) {
+      var a = byId[id];
+      if (id === "D" && !a) {
+        items.push({ id: "D", name: "종목 특화 · 수영/러닝/골프·라켓/웨이트", desc: "주종목을 고르면 열립니다. STEP 1에서 주종목을 선택하세요.", disabled: true });
+        return;
+      }
+      if (!a) return;
+      items.push({ id: a.id, code: a.code, name: a.name, desc: a.why.why, tag: a.tag, rank: a.rank });
+    });
+    if (S.gender === "female" && byId.F) {
+      var f = byId.F;
+      items.push({ id: f.id, code: f.code, name: f.name, desc: f.why.why, tag: f.tag, rank: f.rank });
+    }
+
+    $("catalog").innerHTML = items.map(function (it) {
+      var sel = S.goal && S.goal.id === it.id;
+      return '<button type="button" class="cat-item' + (sel ? " selected" : "") + '"' + (it.disabled ? " disabled" : "") + ' data-pick="' + it.id + '">' +
+        '<span class="radio"></span>' +
+        '<span><span class="t">' + (it.code ? it.code + ". " : "") + it.name +
+        (it.rank === 1 ? '<span class="tagline">추천 1순위</span>' : "") + '</span>' +
+        '<span class="d">' + it.desc + '</span></span></button>';
+    }).join("");
+  }
+
+  function pickHandler(e) {
+    var b = e.target.closest("[data-pick]");
+    if (!b || b.disabled) return;
+    var id = b.dataset.pick;
+    var found = S.rec.all.filter(function (a) { return a.id === id; })[0];
+    if (!found) { toast("이 방향은 STEP 1의 주종목을 고르면 열립니다."); return; }
+    S.goal = found;
+    qsa(".cat-item").forEach(function (x) { x.classList.toggle("selected", x.dataset.pick === id); });
+    refreshCTA();
+    toast(found.code + ". " + found.name + " 방향을 골랐습니다.");
+  }
+
+  /* ================= STEP 5 ================= */
+  function K() {
+    var f = { 1: 0.55, 2: 0.80, 3: 1.00, 4: 1.12, 5: 1.20 }[S.effort.freq] || 1;
+    var d = { "0": 0.70, "50": 0.85, "80": 1.00, "100": 1.08 }[S.effort.diet] || 1;
+    var s = { hi: 1.00, mid: 0.95, lo: 0.88 }[S.effort.sleep] || 1;
+    return clamp(f * d * s, 0.60, 1.25);
+  }
+
+  function deltaAt(metric, t) {
+    if (!S.goal) return 0;
+    var target = Math.abs(S.goal.target[metric] || 0);
+    if (!target || t <= 0) return 0;
+    var rate = target / 12;
+    var capT = Math.min(CAPABS[metric], CAP12[metric] * (t / 12));
+    return clamp(rate * K() * t, 0, capT);
+  }
+
+  function paramsAt(t) {
+    var m = S.scan.metrics;
+    return {
+      shoulderFrac: m.shoulderFrac * (1 + deltaAt("shoulder", t)),
+      waistFrac: m.waistFrac * (1 - deltaAt("waist", t)),
+      hipFrac: m.hipFrac * (1 + deltaAt("hip", t)),
+      legRatio: m.legRatio,
+      cva: m.cva
+    };
+  }
+
+  function renderStep5() {
+    if (!S.scan.metrics) S.scan.metrics = window.Analysis.selfReport(profile(), S.selfState || "normal").metrics;
+    if (!S.goal) {
+      if (S.rec) { S.goal = S.rec.primary; } else { S.goal = null; }
+    }
+    if (!S.goal) { toast("먼저 목표를 선택해 주세요."); goStep(4); return; }
+
+    $("goalName").textContent = S.goal.name;
+    $("selSessionMin").value = String(S.sessionMin);
+    renderTimeline(true);
+    renderQuests();
+    renderCustom();
+    renderTitles();
+    renderRank();
+
+    if (!S.bound5) {
+      S.bound5 = true;
+      $("timeSlider").addEventListener("input", function () { S.timeIdx = Number(this.value); renderTimeline(); });
+      ["selFreq", "selDiet", "selSleep"].forEach(function (id) {
+        $(id).addEventListener("change", function () {
+          S.effort.freq = Number($("selFreq").value);
+          S.effort.diet = $("selDiet").value;
+          S.effort.sleep = $("selSleep").value;
+          renderTimeline();
+        });
+      });
+      $("selSessionMin").addEventListener("change", function () {
+        S.sessionMin = Number(this.value);
+        qsa("#timeSeg .seg").forEach(function (x) {
+          var on = Number(x.dataset.val) === S.sessionMin;
+          x.classList.toggle("active", on); x.setAttribute("aria-checked", on ? "true" : "false");
+        });
+        renderQuests();
+      });
+    }
+    $("selFreq").value = String(S.effort.freq);
+    $("selDiet").value = String(S.effort.diet);
+    $("selSleep").value = S.effort.sleep;
+  }
+
+  function renderTimeline(initial) {
+    var i = S.timeIdx, t = TIMES[i];
+    var params = paramsAt(t);
+    var svg = $("avatar");
+    if (initial || !S.lastParams) window.Avatar.render(svg, params, S.faceURL);
+    else if (S.lastParams) window.Avatar.morph(svg, S.lastParams, params, S.faceURL, t === 0 ? 400 : 650);
+    S.lastParams = params;
+
+    qsa("#timeTicks span").forEach(function (s, k) { s.classList.toggle("on", k === i); });
+
+    var m = S.scan.metrics;
+    var swrNow = m.swr || (m.shoulderFrac / m.waistFrac);
+    var swrT = (m.shoulderFrac * (1 + deltaAt("shoulder", t))) / (m.waistFrac * (1 - deltaAt("waist", t)));
+    var dW = deltaAt("waist", t) * 100, dS = deltaAt("shoulder", t) * 100, dH = deltaAt("hip", t) * 100;
+
+    $("timeReadout").innerHTML =
+      '<div><span class="k">SWR</span><span class="v num">' + swrT.toFixed(2) + '</span><span class="tiny">현재 ' + swrNow.toFixed(2) + '</span></div>' +
+      '<div><span class="k">허리 폭</span><span class="v num">' + (dW > 0.05 ? "−" + dW.toFixed(1) + "%" : "0%") + '</span><span class="tiny">현재 대비</span></div>' +
+      '<div><span class="k">엉덩이 폭</span><span class="v num">' + (dH > 0.05 ? "+" + dH.toFixed(1) + "%" : (dS > 0.05 ? "+" + dS.toFixed(1) + "%" : "0%")) + '</span><span class="tiny">현재 대비</span></div>';
+
+    var note;
+    if (i === 0) note = "이번 기록이 기준선입니다. 같은 조건에서 다시 찍은 값과 비교할 때 의미가 생깁니다.";
+    else if (i === 1) note = (dW + dH) < 0.6
+      ? "4주 변화는 측정 오차 안입니다. 눈에 잘 띄지 않는 것이 정상입니다."
+      : "4주는 측정 오차의 2배 이내 — 아직 눈에 잘 띄지 않습니다.";
+    else if (i === 2) note = "허리 폭 −" + dW.toFixed(1) + "% — 옷핏으로 체감되는 크기입니다. 12주 상한을 넘지 않습니다.";
+    else if (i === 3) note = "SWR " + swrT.toFixed(2) + " — 6개월 지점입니다. 이후 값은 밴드(±30%)로만 봅니다.";
+    else note = "1년 값은 체지방 여지에 따라 달라집니다. 단일 숫자가 아니라 밴드로만 보세요.";
+
+    $("timeNote").textContent = note;
+
+    var k = K();
+    $("effortBadge").textContent = "K " + k.toFixed(2);
+    var weeks = 12 / k;
+    var arr;
+    if (weeks > 52) arr = "이 조합에서는 1년 이상 걸립니다. 기간을 늘리거나 목표를 낮추는 쪽을 권합니다.";
+    else if (weeks > 16) arr = "예상 도달 약 " + Math.round(weeks) + "주 — 12주 목표보다 늦습니다. 빈도나 식단을 올리면 앞당겨집니다.";
+    else if (weeks < 10) arr = "예상 도달 약 " + Math.round(weeks) + "주 — 12주보다 " + Math.round(12 - weeks) + "주 빠릅니다. 이 이상은 회복·부상 위험으로 더 빨라지지 않습니다.";
+    else arr = "예상 도달 약 " + Math.round(weeks) + "주 — 12주 기준과 같습니다.";
+    $("arrivalText").textContent = arr + " (목표: " + S.goal.name + ")";
+  }
+
+  function renderQuests() {
+    var q = window.Quests.build(S, S.goal);
+    var mainGroup = q.daily.filter(function (g) { return g.key === "main"; })[0];
+    S.customMain = mainGroup ? mainGroup.items.slice() : [];
+    $("questStages").innerHTML = q.stages.map(function (st) {
+      var badge = st.state === "active" ? '<span class="badge ok">진행 중</span>' : '<span class="badge gray">잠김</span>';
+      return '<div class="quest-stage ' + (st.state === "active" ? "active" : "locked") + '">' +
+        '<div class="qs-head"><b>' + st.n + " · " + st.title + '</b>' + badge + '</div>' +
+        '<p class="qs-main">' + st.main + '</p>' +
+        '<div class="qs-meta"><span class="badge gray">' + st.period + '</span><span class="badge gray">' + st.volume + '</span></div>' +
+        (st.locked ? '<p class="qs-lock">🔒 ' + st.locked + '</p>' : '<p class="qs-lock" style="color:#067647">해금 조건 · ' + st.unlock + '</p>') +
+        '</div>';
+    }).join("") + '<p class="tiny" style="margin:2px 0 0">' + q.note + ' · 환경: <b>' + q.envLabel + '</b> · 수준: <b>' + q.levelLabel + '</b></p>';
+
+    $("dailyList").innerHTML = q.daily.map(function (g) {
+      return '<div class="phase">' +
+        '<div class="phase-head"><span class="phase-n">' + g.n + '</span><span>' + g.title + '</span><span class="badge gray" style="margin-left:auto;font-weight:700">' + g.time + '</span></div>' +
+        (g.tip ? '<p class="phase-tip">' + g.tip + '</p>' : '') +
+        '<ul class="daily">' + g.items.map(function (d, i) {
+          var id = "q" + g.key + i;
+          return '<li><input type="checkbox" id="' + id + '" data-quest="1"><label for="' + id + '"><b>' + d.name + '</b><small>' + d.detail + '</small></label></li>';
+        }).join('') + '</ul></div>';
+    }).join("");
+
+    var boxes = qsa("#dailyList input[type=checkbox]");
+    function updateCount() {
+      var n = boxes.filter(function (b) { return b.checked; }).length;
+      var el = $("dailyCount");
+      if (el) el.textContent = n + "/" + boxes.length;
+    }
+    boxes.forEach(function (cb) {
+      cb.addEventListener("change", function () {
+        updateCount();
+        if (this.checked && !S.questDone) {
+          S.questDone = true;
+          toast("칭호 획득: 첫 퀘스트 클리어 🎉");
+          renderTitles();
+          renderRank();
+        }
+      });
+    });
+    updateCount();
+  }
+
+  /* ---------- 내 루틴 직접 수정 + 코치 검토 ---------- */
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  function ensureCustomRows() {
+    if (S.custom.rows.length) return;
+    S.custom.rows = (S.customMain || []).slice(0, 4).map(function (it) {
+      return { name: it.name, sets: (it.detail.split(" · ")[0] || "3×10") };
+    });
+    if (!S.custom.rows.length) S.custom.rows = [{ name: "", sets: "" }];
+  }
+
+  function bindCustom() {
+    S.boundCustom = true;
+    $("btnCustomToggle").addEventListener("click", function () {
+      S.custom.open = !S.custom.open;
+      $("customPanel").hidden = !S.custom.open;
+      this.textContent = S.custom.open ? "패널 접기" : "내 방식대로 루틴 직접 수정/입력하기";
+      renderCustom();
+      if (S.custom.open) $("customPanel").scrollIntoView({ block: "nearest" });
+    });
+    $("btnCustomAdd").addEventListener("click", function () {
+      S.custom.rows.push({ name: "", sets: "" });
+      renderCustom();
+    });
+    $("customRows").addEventListener("input", function (e) {
+      var t = e.target.closest("[data-ri]"); if (!t) return;
+      S.custom.rows[Number(t.dataset.ri)][t.dataset.k] = t.value;
+    });
+    $("customRows").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-del]"); if (!b) return;
+      if (S.custom.rows.length <= 1) return;
+      S.custom.rows.splice(Number(b.dataset.del), 1);
+      renderCustom();
+    });
+    $("btnReview").addEventListener("click", function () {
+      S.custom.review = reviewRoutine();
+      renderReview();
+    });
+    $("btnCustomGo").addEventListener("click", function () {
+      S.custom.started = true;
+      $("customResult").hidden = false;
+      $("customResult").scrollIntoView({ block: "nearest" });
+      toast("이 루틴으로 진행합니다. 끝나면 결과만 남겨 주세요.");
+    });
+    ["perfChips", "condChips"].forEach(function (id) {
+      $(id).addEventListener("click", function (e) {
+        var b = e.target.closest("[data-val]"); if (!b) return;
+        qsa(".chip", this).forEach(function (x) {
+          var on = x === b; x.classList.toggle("active", on); x.setAttribute("aria-checked", on ? "true" : "false");
+        });
+        if (id === "perfChips") S.custom.perf = b.dataset.val; else S.custom.cond = b.dataset.val;
+      });
+    });
+    $("btnSaveCustom").addEventListener("click", function () {
+      S.custom.done = true;
+      S.custom.note = $("customNote").value || "";
+      this.textContent = "저장됨 ✓";
+      $("reviewBox").insertAdjacentHTML("afterbegin",
+        '<div class="notice ok" style="margin-bottom:8px"><span>✅</span><span>내 루틴과 수행 기록을 담았습니다. 후기 리포트에 함께 들어갑니다.</span></div>');
+      toast("기록 저장 — 후기 리포트에 함께 담깁니다.");
+    });
+  }
+
+  function renderCustom() {
+    if (!S.boundCustom) bindCustom();
+    if (!S.custom.open) return;
+    ensureCustomRows();
+    $("customRows").innerHTML = S.custom.rows.map(function (r, i) {
+      return '<div class="custom-row">' +
+        '<input type="text" data-ri="' + i + '" data-k="name" value="' + esc(r.name) + '" placeholder="종목 (예: 맨몸 스쿼트)" aria-label="종목">' +
+        '<input type="text" data-ri="' + i + '" data-k="sets" value="' + esc(r.sets) + '" placeholder="3×10" aria-label="세트·반복">' +
+        '<button type="button" class="del" data-del="' + i + '" aria-label="이 동작 삭제">✕</button></div>';
+    }).join("");
+    renderReview();
+    $("customResult").hidden = !S.custom.started;
+  }
+
+  function renderReview() {
+    var box = $("reviewBox");
+    if (!S.custom.review) { box.innerHTML = ""; return; }
+    box.innerHTML = S.custom.review.map(function (r) {
+      var ico = r.lv === "warn" ? "⚠️" : r.lv === "ok" ? "✅" : "💡";
+      return '<div class="review-item ' + r.lv + '"><span>' + ico + '</span><span>' + r.text + '</span></div>';
+    }).join("") + '<p class="tiny">최종 결정은 본인 몫입니다. 이대로 진행해도 됩니다.</p>';
+  }
+
+  function reviewRoutine() {
+    var items = S.custom.rows.filter(function (r) { return (r.name || "").trim(); });
+    var text = items.map(function (r) { return r.name + " " + r.sets; }).join(" ");
+    var out = [];
+    var has = function (re) { return re.test(text); };
+    if (!items.length) return [{ lv: "warn", text: "동작을 1개 이상 입력해 주세요." }];
+
+    if (has(/스쿼트|데드|프레스|로우|풀업|힙/)) {
+      out.push({ lv: "info", text: "본운동 첫 동작은 50~60% 가벼운 세트로 1세트 먼저 하세요. 위 3단계 웜업 세트와 이어집니다." });
+    }
+    var push = has(/푸시업|프레스|딥스|숄더|벤치/);
+    var pull = has(/로우|풀업|풀다운|수건|랫풀/);
+    if (push && !pull) out.push({ lv: "warn", text: "미는 동작만 있고 당기는 동작이 없습니다. 수건 로우·랫풀다운·케이블 로우 중 1개를 넣어 어깨 균형을 맞추세요." });
+    if (pull && !push) out.push({ lv: "warn", text: "당기는 동작만 있습니다. 푸시업·체스트 프레스 중 1개를 넣으면 균형이 맞습니다." });
+    if (!has(/스쿼트|런지|레그|힙|브리지|데드|계단|스텝/)) out.push({ lv: "warn", text: "하체 동작이 없습니다. 스쿼트·힙 브리지·스텝업 중 1개를 권합니다." });
+    if (!has(/플랭크|버드독|데드버그|크런치|코어/)) out.push({ lv: "info", text: "코어 1개(플랭크·버드독)를 넣으면 허리 부담이 줄어듭니다." });
+
+    var total = 0, high = false;
+    items.forEach(function (r) {
+      var m = /(\d+)\s*[×xX*]\s*\d+/.exec(r.sets || "");
+      if (m) { total += Number(m[1]); if (Number(m[1]) >= 5) high = true; return; }
+      var s = /(\d+)\s*세트/.exec(r.sets || "");
+      if (s) { total += Number(s[1]); if (Number(s[1]) >= 5) high = true; }
+    });
+    if (total > 20) out.push({ lv: "warn", text: "총 " + total + "세트로 많습니다. 처음·복귀 구간은 12~16세트부터 시작하세요." });
+    if (high) out.push({ lv: "info", text: "한 동작 5세트 이상은 회복이 밀릴 수 있습니다. 4세트 이하를 권합니다." });
+
+    if (S.envs.length === 1 && S.envs[0] === "home" && has(/바벨|머신|레그프레스|케이블|랫풀/)) {
+      out.push({ lv: "warn", text: "집(맨몸) 환경에 없는 기구가 있습니다. 맨몸 스쿼트·수건 로우로 바꾸면 그대로 할 수 있습니다." });
+    }
+    if (Number(S.sessionMin) <= 20 && total > 12) out.push({ lv: "info", text: "20분 세션에는 " + total + "세트가 빡빡합니다. 8~12세트로 줄이거나 시간을 40분으로 늘리세요." });
+
+    if (!out.length) out.push({ lv: "ok", text: "큰 보완점은 없습니다. 웜업 → 본운동 → 쿨다운 순서와 통증 0만 지키세요." });
+    out.push({ lv: "info", text: "이 루틴은 평가가 아니라 계획입니다. 통증이 있으면 그 부위는 멈추고 대체 동작으로 바꾸세요." });
+    return out;
+  }
+
+  function renderTitles() {
+    var q = window.Quests.build(S, S.goal || { priority: ["core"] });
+    $("titleBox").innerHTML = q.titles.map(function (t) {
+      return '<span class="title-chip ' + (t.earned ? "earned" : "") + '"><span class="ico">' + (t.earned ? "🏅" : "🔒") + '</span>' +
+        t.name + (t.progress && !t.earned ? ' <span class="tiny">' + t.progress + '</span>' : '') + '</span>';
+    }).join("");
+  }
+
+  function renderRank() {
+    $("rankBadge").textContent = "잠김 · D+0/28";
+    var bars = qsa(".track .bar > i");
+    if (bars[0]) bars[0].style.width = (S.scanDone ? 50 : 8) + "%";
+    if (bars[1]) bars[1].style.width = (S.questDone ? 12 : 4) + "%";
+    var nums = qsa(".track .num");
+    if (nums[0]) nums[0].textContent = (S.scanDone ? 1 : 0) + "/2회";
+    if (nums[1]) nums[1].textContent = (S.questDone ? 12 : 0) + "%";
+  }
+
+  /* ================= STEP 6 ================= */
+  function renderStep6() {
+    updatePreview();
+    if (!S.bound6) {
+      S.bound6 = true;
+      $("stars").addEventListener("click", function (e) {
+        var b = e.target.closest("[data-v]"); if (!b) return;
+        S.rating = Number(b.dataset.v);
+        qsa(".star", this).forEach(function (s) { s.classList.toggle("on", Number(s.dataset.v) <= S.rating); });
+        var words = ["", "많이 아쉬워요", "아쉬워요", "보통이에요", "좋아요", "아주 좋아요"];
+        $("ratingText").textContent = words[S.rating];
+        updatePreview();
+      });
+      $("useRow").addEventListener("click", function (e) {
+        var b = e.target.closest("[data-val]"); if (!b) return;
+        S.intent = b.dataset.val;
+        qsa(".chip", this).forEach(function (x) {
+          var on = x === b; x.classList.toggle("active", on); x.setAttribute("aria-checked", on ? "true" : "false");
+        });
+        updatePreview();
+      });
+      ["fbGood", "fbBad", "fbName", "fbContact"].forEach(function (id) {
+        $(id).addEventListener("input", function () {
+          S.fbGood = $("fbGood").value; S.fbBad = $("fbBad").value;
+          S.fbName = $("fbName").value; S.fbContact = $("fbContact").value;
+          updatePreview();
+        });
+      });
+      $("btnRefreshPreview").addEventListener("click", updatePreview);
+      $("btnCopy").addEventListener("click", function () {
+        var text = window.Feedback.buildText(snapshot());
+        window.Feedback.copy(text).then(function () {
+          toast("복사했어요. 카톡에 붙여넣어 주세요.");
+          $("fbSendState").textContent = "복사 완료 — 카톡에 붙여넣어 마스터님께 보내 주세요.";
+        });
+      });
+      $("btnShare").addEventListener("click", function () {
+        var text = window.Feedback.buildText(snapshot());
+        window.Feedback.share(text).then(function (r) {
+          if (r.shared) { toast("공유 창을 열었어요."); $("fbSendState").textContent = "공유 창에서 카톡을 골라 보내 주세요."; }
+          else if (r.cancelled) { /* noop */ }
+          else { toast("복사했어요. 카톡에 붙여넣어 주세요."); $("fbSendState").textContent = "복사 완료 — 카톡에 붙여넣어 주세요."; }
+        });
+      });
+      if (window.Feedback.hasSink()) $("btnSend").hidden = false;
+      $("btnSend").addEventListener("click", function () {
+        var text = window.Feedback.buildText(snapshot());
+        window.Feedback.send(snapshot(), text).then(function (r) {
+          if (r.ok) toast("전송했습니다. 감사합니다!");
+          else toast("보낼 곳이 설정되지 않았습니다. 복사해서 보내 주세요.");
+        }).catch(function () { toast("전송에 실패했습니다. 복사해서 보내 주세요."); });
+      });
+    }
+  }
+
+  function snapshot() {
+    return {
+      rating: S.rating, intent: S.intent,
+      fbGood: ($("fbGood").value || "").trim(),
+      fbBad: ($("fbBad").value || "").trim(),
+      fbName: ($("fbName").value || "").trim(),
+      fbContact: ($("fbContact").value || "").trim(),
+      gender: S.gender, height: S.height, weight: S.weight, sport: S.sport,
+      sessions: S.sessions, level: S.level, envs: S.envs, selfState: S.selfState,
+      sessionMin: S.sessionMin, custom: S.custom,
+      scan: S.scan, rec: S.rec, goal: S.goal
+    };
+  }
+
+  function updatePreview() {
+    if (!$("fbPreview")) return;
+    $("fbPreview").textContent = window.Feedback.buildText(snapshot());
+  }
+
+  /* ================= 초기화 ================= */
+  function init() {
+    bindStep1();
+    bindStep2();
+
+    $("ctaMain").addEventListener("click", function () {
+      if (this.disabled) return;
+      if (S.step === 1) {
+        S.profileDone = true;
+        goStep(2);
+      } else if (S.step === 2) {
+        if (!S.files.length) { toast("영상·사진을 올리거나 촬영 없이 시작해 주세요."); return; }
+        S.scanRun = false;
+        goStep(3);
+      } else if (S.step === 3) {
+        if (!S.scan) return;
+        goStep(4);
+      } else if (S.step === 4) {
+        if (!S.goal) { toast("카탈로그에서 목표를 하나 선택해 주세요."); return; }
+        goStep(5);
+      } else if (S.step === 5) {
+        goStep(6);
+      } else if (S.step === 6) {
+        resetAll();
+      }
+    });
+
+    $("ctaBack").addEventListener("click", function () {
+      if (S.step > 1) goStep(S.step - 1);
+    });
+
+    $("btnReset").addEventListener("click", function () {
+      openSheet("처음부터 다시?", "<p class='small'>입력한 프로필·분석 결과·후기 초안이 모두 사라집니다(저장되는 것은 없습니다).</p>", "다시 시작", resetAll);
+    });
+
+    $("sheetClose").addEventListener("click", closeSheet);
+    $("sheet").addEventListener("click", function (e) { if (e.target === this) closeSheet(); });
+
+    refreshCTA();
+  }
+
+  function resetAll() {
+    clearFace();
+    window.location.reload();
+  }
+
+  var sheetAction = null;
+  function openSheet(title, body, actionLabel, action) {
+    $("sheetTitle").textContent = title;
+    $("sheetBody").innerHTML = body;
+    $("sheetClose").textContent = actionLabel || "닫기";
+    sheetAction = action || null;
+    $("sheet").hidden = false;
+  }
+  function closeSheet() {
+    var s = $("sheet");
+    if (sheetAction) { var a = sheetAction; sheetAction = null; s.hidden = true; a(); return; }
+    s.hidden = true;
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+})();
