@@ -1040,18 +1040,29 @@
     return sh ? sh.name : "";
   }
 
-  function shapeCardsHTML() {
+  function shapeCardsHTML(compact) {
+    var grid = '<div class="shape-grid">' + shapeList().map(function (sh) {
+      var sel = S.shapeId === sh.id ? " sel" : "";
+      return '<button type="button" class="shape-card' + sel + '" data-shape="' + sh.id + '">' +
+        '<span class="fig-box"><svg viewBox="0 0 100 100" data-shape-fig="' + sh.id + '"></svg></span>' +
+        '<b>' + sh.name + '</b><small>' + sh.desc + '</small></button>';
+    }).join("") + '</div>';
+    var note = '<p class="tiny" style="margin:4px 0 0">예시 비율입니다(측정값 아님). 나중에 영상·사진을 올리면 실제 비율로 다시 계산합니다.</p>';
+
+    if (compact) {
+      var open = S.shapeId ? " hidden" : "";
+      return '<div class="card">' +
+        '<div class="row between">' +
+        '<h3 class="card-title" style="margin:0">출발선 체형 <span class="badge ' + (S.shapeId ? "ok" : "gray") + '">' + (shapeName() || "아직 안 고름") + '</span></h3>' +
+        '<button type="button" class="btn btn-outline btn-sm" data-shape-toggle>' + (S.shapeId ? "바꾸기" : "고르기") + '</button></div>' +
+        '<p class="hint" style="margin:6px 0 0">지금 체형과 가장 비슷한 그림을 고르면, 그 비율에서 목표까지의 변화를 계산합니다.</p>' +
+        '<div class="shape-more" data-shape-grid' + open + ' style="margin-top:10px">' + grid + note + '</div>' +
+        '</div>';
+    }
     return '<div class="card">' +
       '<h3 class="card-title" style="margin:0">지금 내 체형과 가장 비슷한 그림은?</h3>' +
       '<p class="hint" style="margin:6px 0 10px">숫자 대신 그림으로 출발선을 고릅니다. 고른 체형에서 목표 체형까지의 변화를 계산해 드려요.</p>' +
-      '<div class="shape-grid">' + shapeList().map(function (sh) {
-        var sel = S.shapeId === sh.id ? " sel" : "";
-        return '<button type="button" class="shape-card' + sel + '" data-shape="' + sh.id + '">' +
-          '<span class="fig-box"><svg viewBox="0 0 100 100" data-shape-fig="' + sh.id + '"></svg></span>' +
-          '<b>' + sh.name + '</b><small>' + sh.desc + '</small></button>';
-      }).join("") + '</div>' +
-      '<p class="tiny" style="margin:4px 0 0">예시 비율입니다(측정값 아님). 나중에 영상·사진을 올리면 실제 비율로 다시 계산합니다.</p>' +
-      '</div>';
+      grid + note + '</div>';
   }
 
   function paintShapeFigs(scope) {
@@ -1066,15 +1077,24 @@
     if (!el || el.dataset.boundShape) return;
     el.dataset.boundShape = "1";
     el.addEventListener("click", function (e) {
+      var tg = e.target.closest("[data-shape-toggle]");
+      if (tg) {
+        var box = el.querySelector("[data-shape-grid]");
+        if (box) {
+          box.hidden = !box.hidden;
+          tg.textContent = box.hidden ? (S.shapeId ? "바꾸기" : "고르기") : "접기";
+        }
+        return;
+      }
       var b = e.target.closest("[data-shape]");
       if (!b) return;
       applyShape(b.dataset.shape);
     });
   }
 
-  function renderShapePick(el) {
+  function renderShapePick(el, compact) {
     if (!el) return;
-    el.innerHTML = shapeCardsHTML();
+    el.innerHTML = shapeCardsHTML(compact);
     paintShapeFigs(el);
     bindShapePick(el);
   }
@@ -1111,7 +1131,7 @@
     if (pick4) {
       var skipMode = S.scan.mode === "skip";
       pick4.hidden = !skipMode;
-      if (!pick4.hidden) renderShapePick(pick4);
+      if (!pick4.hidden) renderShapePick(pick4, true);
     }
 
     var p = S.rec.primary;
