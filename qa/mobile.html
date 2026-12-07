@@ -11,12 +11,15 @@
 </style>
 </head>
 <body>
-<div id="wrap"><iframe id="app" src="../index.html?v=0.1.9"></iframe></div>
+<div id="wrap"><iframe id="app"></iframe></div>
 <div id="err">booting…</div>
 <script>
   // 같은 출처 iframe의 런타임 에러를 모읍니다(로드 이후부터).
   window.__errs = [];
   var i = document.getElementById("app");
+  // 하네스에 붙인 쿼리를 그대로 앱에 넘겨 캐시를 우회합니다: qa/mobile.html?ts=123
+  var q = location.search.replace(/^\?/, "");
+  i.src = "../index.html?v=0.1.9" + (q ? "&" + q : "");
   i.addEventListener("load", function () {
     var w = i.contentWindow;
     w.addEventListener("error", function (e) { window.__errs.push(e.message + " @" + e.lineno); paint(); });
