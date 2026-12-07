@@ -204,11 +204,7 @@
     var box = $("roadmapBanner5");
     if (box) {
       if (!on) { box.innerHTML = ""; return; }
-      box.innerHTML = roadmapHTML(true) +
-        '<div class="chips" style="margin:-6px 0 14px">' +
-        [[1, "1분"], [3, "3분"], [5, "5분"], [10, "10분"], [15, "15분"]].map(function (p) {
-          return '<button type="button" class="chip' + (S.sessionMin === p[0] ? " active" : "") + '" data-rm="' + p[0] + '">' + p[1] + '</button>';
-        }).join("") + '</div>';
+      box.innerHTML = roadmapHTML(true);
     }
   }
 
