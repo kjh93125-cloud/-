@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>anim3d 단독 테스트</title>
+<style>
+ body{font:13px/1.5 -apple-system,system-ui,sans-serif;margin:0;padding:14px;background:#f6f8fa}
+ .box{width:320px;height:300px;background:#fff;border:1px solid #d0d7e2;border-radius:12px;overflow:hidden}
+ .row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+ button{font:inherit;padding:6px 10px;border:1px solid #d0d7e2;background:#fff;border-radius:8px;cursor:pointer}
+ #log{font:12px ui-monospace,monospace;white-space:pre-wrap;color:#334155}
+</style></head>
+<body>
+<h1 style="font-size:16px">anim3d 단독 테스트</h1>
+<div id="box" class="box"></div>
+<div class="row" id="btns"></div>
+<div id="log"></div>
+<script>
+const pats = ["squat","hinge","lunge","bridge","push","pull","shoulder","core","cardio","swim","mobility","abduct"];
+const log = (s) => { document.getElementById('log').textContent += s + "\n"; };
+const q = location.search;
+(async () => {
+  try {
+    const m = await import('../anim3d.js' + q);
+    log('module ok: ' + Object.keys(m).join(','));
+    const api = await m.createAnim(document.getElementById('box'), { pattern: 'squat' });
+    const btns = document.getElementById('btns');
+    pats.forEach(p => {
+      const b = document.createElement('button');
+      b.textContent = p;
+      b.onclick = () => { api.setPattern(p); log('pattern ' + p); };
+      btns.appendChild(b);
+    });
+    log('ready');
+  } catch (e) { log('ERR ' + e); }
+})();
+</script>
+</body></html>
