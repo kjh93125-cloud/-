@@ -244,16 +244,6 @@
   function closeGuide() { $("guide").hidden = true; }
 
   /* ================= 운동 검색 · 자동완성 ================= */
-  function exSuggestHTML(list, ctx) {
-    if (!list || !list.length) return '<div class="ac-empty">일치하는 운동이 없습니다. 다른 말로 적어 보세요.</div>';
-    return list.map(function (r) {
-      var ex = r.ex;
-      return '<button type="button" class="ac-item" data-ex="' + esc(ex.name) + '" data-ctx="' + ctx + '">' +
-        '<span class="ac-name">' + esc(ex.name) + '</span>' +
-        '<span class="ac-meta">' + esc(ex.cat) + ' · ' + esc(window.Exercises.envText(ex)) + '</span></button>';
-    }).join("");
-  }
-
   function addExerciseToRows(name) {
     if (!name) return;
     S.custom.open = true;
