@@ -701,8 +701,10 @@
       S.source = "skip";
       S.scan = window.Analysis.selfReport(profile(), S.selfState);
       S.scanRun = true; S.rec = null; S.goal = null;
-      goStep(4);
-      toast("촬영 없이 진행합니다. 언제든 스캔을 추가할 수 있어요.");
+      renderShapePick($("shapePick"));
+      $("shapePick").hidden = false;
+      try { $("shapePick").scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) { /* noop */ }
+      toast("숫자보다 그림이 쉬울 수 있어요 — 지금 체형과 비슷한 그림을 골라 주세요.");
     });
   }
 
@@ -974,6 +976,127 @@
       '<p class="notice warn" style="margin-top:8px"><span aria-hidden="true">⚠️</span><span>' + d.caution + '</span></p>';
   }
 
+  /* ================= 촬영 건너뛰기 — 지금 체형을 그림으로 고르기 ================= */
+  var SHAPES = {
+    male: [
+      { id: "slim", name: "마른 슬림형", desc: "폭이 좁고 선이 곧음", swr: 1.80, shMul: 0.94, hipMul: 1.02, leg: 0.004, cva: 0 },
+      { id: "standard", name: "표준 균형형", desc: "상·하체 고르게", swr: 1.60, shMul: 1.00, hipMul: 1.10, leg: 0, cva: 0 },
+      { id: "waist", name: "복부·허리 중심", desc: "허리 폭이 상대적으로 큼", swr: 1.38, shMul: 0.98, hipMul: 1.04, leg: -0.002, cva: -1 },
+      { id: "upper", name: "넓은 상체형", desc: "어깨·등이 발달", swr: 1.85, shMul: 1.10, hipMul: 1.00, leg: 0, cva: 1 },
+      { id: "hip", name: "하체·골반 중심", desc: "골반·엉덩이가 넓음", swr: 1.58, shMul: 0.95, hipMul: 1.22, leg: 0.004, cva: 0 }
+    ],
+    female: [
+      { id: "slim", name: "마른 슬림형", desc: "폭이 좁고 선이 곧음", swr: 1.62, shMul: 0.94, hipMul: 1.05, leg: 0.004, cva: 0 },
+      { id: "standard", name: "표준 균형형", desc: "상·하체 고르게", swr: 1.46, shMul: 1.00, hipMul: 1.16, leg: 0, cva: 0 },
+      { id: "waist", name: "복부·허리 중심", desc: "허리 폭이 상대적으로 큼", swr: 1.28, shMul: 0.98, hipMul: 1.10, leg: -0.002, cva: -1 },
+      { id: "upper", name: "넓은 상체형", desc: "어깨·등이 발달", swr: 1.66, shMul: 1.08, hipMul: 1.02, leg: 0, cva: 1 },
+      { id: "hip", name: "하체·골반 중심", desc: "골반·엉덩이가 넓음", swr: 1.40, shMul: 0.94, hipMul: 1.28, leg: 0.004, cva: 0 }
+    ]
+  };
+
+  function shapeList() { return SHAPES[S.gender] || SHAPES.male; }
+
+  function shapeById(id) {
+    var l = shapeList();
+    for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i];
+    return null;
+  }
+
+  function round3(v) { return Math.round(v * 1000) / 1000; }
+  function round2(v) { return Math.round(v * 100) / 100; }
+
+  function shapeBase() {
+    return window.Analysis.selfReport(profile(), S.selfState || "normal").metrics;
+  }
+
+  /* 고른 예시 체형을 비율(fraction)로 바꿉니다 — 아바타·추천·타임라인 공통 출발선. */
+  function shapeMetrics(sh) {
+    var m = shapeBase();
+    var out = {};
+    Object.keys(m).forEach(function (k) { out[k] = m[k]; });
+    var shF = m.shoulderFrac * sh.shMul;
+    var waF = shF / sh.swr;
+    var hipF = waF * sh.hipMul;
+    out.shoulderFrac = round3(shF);
+    out.waistFrac = round3(waF);
+    out.hipFrac = round3(hipF);
+    out.swr = round2(out.shoulderFrac / out.waistFrac);
+    out.shoulderHip = round2(out.shoulderFrac / out.hipFrac);
+    out.legRatio = Math.round((m.legRatio + (sh.leg || 0)) * 1000) / 1000;
+    out.cva = Math.round(m.cva + (sh.cva || 0));
+    return out;
+  }
+
+  function shapeParams(sh) {
+    var m = shapeMetrics(sh);
+    return {
+      shoulderFrac: m.shoulderFrac, waistFrac: m.waistFrac, hipFrac: m.hipFrac,
+      legRatio: m.legRatio, cva: m.cva
+    };
+  }
+
+  function shapeName() {
+    var sh = S.shapeId ? shapeById(S.shapeId) : null;
+    return sh ? sh.name : "";
+  }
+
+  function shapeCardsHTML() {
+    return '<div class="card">' +
+      '<h3 class="card-title" style="margin:0">지금 내 체형과 가장 비슷한 그림은?</h3>' +
+      '<p class="hint" style="margin:6px 0 10px">숫자 대신 그림으로 출발선을 고릅니다. 고른 체형에서 목표 체형까지의 변화를 계산해 드려요.</p>' +
+      '<div class="shape-grid">' + shapeList().map(function (sh) {
+        var sel = S.shapeId === sh.id ? " sel" : "";
+        return '<button type="button" class="shape-card' + sel + '" data-shape="' + sh.id + '">' +
+          '<span class="fig-box"><svg viewBox="0 0 100 100" data-shape-fig="' + sh.id + '"></svg></span>' +
+          '<b>' + sh.name + '</b><small>' + sh.desc + '</small></button>';
+      }).join("") + '</div>' +
+      '<p class="tiny" style="margin:4px 0 0">예시 비율입니다(측정값 아님). 나중에 영상·사진을 올리면 실제 비율로 다시 계산합니다.</p>' +
+      '</div>';
+  }
+
+  function paintShapeFigs(scope) {
+    if (!window.Avatar) return;
+    qsa("[data-shape-fig]", scope).forEach(function (svg) {
+      var sh = shapeById(svg.getAttribute("data-shape-fig"));
+      if (sh) window.Avatar.render(svg, shapeParams(sh), null);
+    });
+  }
+
+  function bindShapePick(el) {
+    if (!el || el.dataset.boundShape) return;
+    el.dataset.boundShape = "1";
+    el.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-shape]");
+      if (!b) return;
+      applyShape(b.dataset.shape);
+    });
+  }
+
+  function renderShapePick(el) {
+    if (!el) return;
+    el.innerHTML = shapeCardsHTML();
+    paintShapeFigs(el);
+    bindShapePick(el);
+  }
+
+  function applyShape(id) {
+    var sh = shapeById(id);
+    if (!sh) return;
+    S.shapeId = id;
+    if (!S.scan) S.scan = window.Analysis.selfReport(profile(), S.selfState || "normal");
+    S.scan.metrics = shapeMetrics(sh);
+    S.scan.mode = "skip";
+    S.scan.reliability = "자기 기록";
+    S.scan.notes = [
+      "촬영 없이 고른 체형 예시 '" + sh.name + "'의 비율을 출발선으로 썼습니다. 측정값이 아닙니다.",
+      "원할 때 언제든 촬영을 추가하면 실제 비율로 바꿔 다시 볼 수 있습니다."
+    ];
+    S.rec = null; S.goal = null; S.lastParams = null;
+    $("shapePick").hidden = true;
+    goStep(4);
+    toast("출발선을 '" + sh.name + "'(으)로 잡았습니다. 아래 그림에서 목표 체형을 골라 보세요.");
+  }
+
   /* ================= STEP 4 ================= */
   function renderStep4() {
     if (!S.scan) { S.scan = window.Analysis.demo(profile()); }
@@ -983,6 +1106,13 @@
     renderBanner();
     renderMetrics();
     prepFigures();
+
+    var pick4 = $("shapePick4");
+    if (pick4) {
+      var skipMode = S.scan.mode === "skip";
+      pick4.hidden = !skipMode;
+      if (!pick4.hidden) renderShapePick(pick4);
+    }
 
     var p = S.rec.primary;
     $("recPrimary").innerHTML =
@@ -1034,7 +1164,7 @@
   function renderBanner() {
     var b = $("modeBanner"), m = S.scan.mode;
     if (m === "skip") {
-      b.innerHTML = '<div class="notice warn" style="margin-bottom:14px"><span>⏭</span><span><b>촬영 없이 진행 중</b> · 원할 때 언제든 스캔을 추가할 수 있습니다. 지금 보이는 비율은 입력한 자기 상태로 계산한 예시입니다. <button type="button" class="ghost" id="bannerScan" style="padding:2px 4px;font-size:12px;font-weight:800;color:#0f766e">스캔 추가하기 →</button></span></div>';
+      b.innerHTML = '<div class="notice warn" style="margin-bottom:14px"><span>⏭</span><span><b>촬영 없이 진행 중</b>' + (shapeName() ? " · 출발선 '" + shapeName() + "'" : "") + ' · 예시 비율입니다. 바꾸고 싶으면 위 그림에서 다시 고르고, 실제 비율을 원하면 <button type="button" class="ghost" id="bannerScan" style="padding:2px 4px;font-size:12px;font-weight:800;color:#0f766e">스캔 추가하기 →</button></span></div>';
     } else if (m === "demo") {
       b.innerHTML = '<div class="notice" style="margin-bottom:14px"><span>🎬</span><span>샘플 데모로 보고 있습니다. 실제 내 기록으로 바꾸려면 <button type="button" class="ghost" id="bannerScan" style="padding:2px 4px;font-size:12px;font-weight:800;color:#0f766e">영상·사진 올리기 →</button></span></div>';
     } else if (m === "fallback") {
@@ -1070,7 +1200,7 @@
     badge.className = "badge " + (rel === "보통" ? "gray" : rel === "자기 기록" ? "warn" : "warn");
 
     if (S.scan.mode === "skip") {
-      $("reliabilityLine").textContent = "사진 없이 입력한 자기 상태로 계산한 예시 비율입니다. 측정값이 아닙니다.";
+      $("reliabilityLine").textContent = "사진 없이 고른 체형 예시" + (shapeName() ? "('" + shapeName() + "')" : "") + " 기준입니다. 측정값이 아닙니다.";
       $("reliabilityNote").textContent = "실제 비율은 영상을 올리면 같은 화면에서 바로 다시 계산됩니다.";
     } else if (S.scan.mode === "demo") {
       $("reliabilityLine").textContent = "샘플 데모 값입니다. 내 몸의 측정값이 아닙니다.";
@@ -1825,7 +1955,7 @@
       fbContact: ($("fbContact").value || "").trim(),
       gender: S.gender, height: S.height, weight: S.weight, sport: S.sport,
       sports: S.sports.slice(), sportMain: S.sportMain,
-      sessions: S.sessions, level: S.level, envs: S.envs, selfState: S.selfState,
+      sessions: S.sessions, level: S.level, envs: S.envs, selfState: S.selfState, shapeName: shapeName(),
       sessionMin: S.sessionMin, dup: S.dup, multiSolution: S.multiSolution,
       custom: {
         rows: S.custom.rows, review: S.custom.review, started: S.custom.started,

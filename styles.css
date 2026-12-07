@@ -727,3 +727,19 @@ body.resting .toast { bottom: 158px; }
 .fig-legend i { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
 .fig-legend .lg-now { background: #dfe5ec; margin-left: 2px; }
 .fig-legend .lg-next { background: linear-gradient(135deg, var(--brand-2), var(--brand)); margin-left: 8px; }
+
+/* ---------- v0.1.9 · 촬영 건너뛰기 체형 그림 고르기 ---------- */
+.shape-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 0 8px; }
+.shape-card {
+  display: grid; justify-items: center; gap: 6px; padding: 10px 4px 9px;
+  border: 1.5px solid var(--line); border-radius: 14px; background: #fff;
+  transition: border-color .15s, background .15s, box-shadow .15s;
+}
+.shape-card .fig-box { width: 56px; height: 88px; }
+.shape-card b { font-size: 11.5px; font-weight: 800; text-align: center; line-height: 1.3; }
+.shape-card small { font-size: 10.5px; color: var(--sub); text-align: center; line-height: 1.35; }
+.shape-card.sel { border-color: var(--brand); background: #f2fbf9; box-shadow: 0 6px 18px rgba(15,118,110,.10); }
+@media (max-width: 359px) {
+  .shape-card .fig-box { width: 48px; height: 76px; }
+  .shape-card b { font-size: 10.5px; }
+}

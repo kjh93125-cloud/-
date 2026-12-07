@@ -224,16 +224,18 @@
           <h3 class="card-title" style="margin:0">몸 촬영이 부담되나요?</h3>
           <span class="badge warn">촬영 없이 체험</span>
         </div>
-        <p class="hint" style="margin-bottom:10px">사진·영상 없이도 추천 → 아바타 → 퀘스트 → 후기까지 그대로 볼 수 있습니다. 지금 상태와 가장 가까운 것을 하나 골라 주세요.</p>
+        <p class="hint" style="margin-bottom:10px">사진·영상 없이도 추천 → 아바타 → 퀘스트 → 후기까지 그대로 볼 수 있습니다. 아래 버튼을 누르면 <b>지금 체형과 비슷한 그림</b>을 골라 출발선으로 삼습니다.</p>
         <div class="chips cols2" id="selfChips" role="radiogroup" aria-label="지금 내 상태">
           <button type="button" class="chip" data-val="lean" role="radio" aria-checked="false">마른 편</button>
           <button type="button" class="chip active" data-val="normal" role="radio" aria-checked="true">보통</button>
           <button type="button" class="chip" data-val="fat" role="radio" aria-checked="false">체지방 감량이 먼저</button>
           <button type="button" class="chip" data-val="muscle" role="radio" aria-checked="false">근육·볼륨을 키우고 싶음</button>
         </div>
-        <button type="button" class="btn btn-outline" id="btnSkipScan" style="margin-top:12px">촬영 건너뛰고 바로 시작하기 →</button>
-        <p class="tiny" style="margin-top:8px">건너뛰면 이 입력으로 계산한 <b>예시 비율</b>로 진행합니다(측정값 아님). 나중에 언제든 스캔을 추가할 수 있습니다.</p>
+        <button type="button" class="btn btn-outline" id="btnSkipScan" style="margin-top:12px">촬영 건너뛰고 그림으로 고르기 →</button>
+        <p class="tiny" style="margin-top:8px">건너뛰면 <b>지금 체형과 비슷한 그림</b>을 골라 출발선으로 삼습니다(예시 비율·측정값 아님). 나중에 언제든 스캔을 추가할 수 있습니다.</p>
       </div>
+
+      <div id="shapePick" hidden></div>
 
       <div class="card">
         <h3 class="card-title">영상·사진 올리기</h3>
@@ -287,6 +289,7 @@
     <section class="step" id="step4" data-step="4" aria-labelledby="s4title">
       <p class="eyebrow">STEP 4 · 기록 리포트</p>
       <div id="modeBanner"></div>
+      <div id="shapePick4" hidden></div>
       <h1 class="h1" id="s4title">이번 기록이 기준선입니다</h1>
       <p class="lead">절대 cm는 쓰지 않습니다. 같은 조건에서 다시 찍은 값과의 비율·추세만 봅니다.</p>
 

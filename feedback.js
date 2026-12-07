@@ -58,7 +58,7 @@
       if (s.multiSolution === "focus2") sp = sp.slice(0, 2);
       lines.push("· 병행 종목: " + window.MultiSport.splitLine(s.sessions, sp, s.sportMain));
     }
-    if (scan.mode === "skip") lines.push("· 자기 상태: " + (SELF[s.selfState] || s.selfState));
+    if (scan.mode === "skip") lines.push("· 자기 상태: " + (SELF[s.selfState] || s.selfState) + (s.shapeName ? " · 고른 체형 예시: " + s.shapeName : ""));
     lines.push("· 진행 방식: " + (MODE[scan.mode] || scan.mode || "—")
       + (scan.gate ? " (5각도 " + scan.gate.passed + "/5)" : "")
       + (scan.reliability ? " · 신뢰도 " + scan.reliability : ""));
