@@ -254,8 +254,8 @@ export async function createAnim(container, opts) {
     canvas.style.height = h + "px";
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    camera.position.set(0, 0.86, 3.5);
-    camera.lookAt(0, 0.82, 0);
+    camera.position.set(0, 1.01, 4.25);
+    camera.lookAt(0, 0.855, 0);
   }
 
   let dragging = false, lastX = 0, last = 0, raf = 0, vis = true;
@@ -288,8 +288,8 @@ export async function createAnim(container, opts) {
     const e = k * k * (3 - 2 * k);
     const cur = lerpPose(P.a, P.b, e);
     apply(cur);
-    camera.position.set(0, cur.rootY * 0.92 + 0.04, 3.5);
-    camera.lookAt(0, cur.rootY * 0.84, 0);
+    camera.position.set(0, cur.rootY + 0.06, 4.25);
+    camera.lookAt(0, cur.rootY * 0.9, 0);
     const pulse = 0.55 + 0.45 * Math.sin(now / 280);
     state.muscles.forEach((name) => {
       if (!mat[name]) return;
