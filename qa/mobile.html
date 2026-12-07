@@ -17,17 +17,18 @@
   // 같은 출처 iframe의 런타임 에러를 모읍니다(로드 이후부터).
   window.__errs = [];
   var i = document.getElementById("app");
-  // 하네스에 붙인 쿼리를 그대로 앱에 넘겨 캐시를 우회합니다: qa/mobile.html?ts=123
-  var q = location.search.replace(/^\?/, "");
-  i.src = "../index.html?v=0.1.9" + (q ? "&" + q : "");
-  i.addEventListener("load", function () {
+  var ts = (location.search.match(/[?&]ts=([0-9]+)/) || [])[1] || String(Date.now());
+
+  function hook() {
     var w = i.contentWindow;
-    w.addEventListener("error", function (e) { window.__errs.push(e.message + " @" + e.lineno); paint(); });
-    var oe = w.console.error;
-    w.console.error = function () { window.__errs.push("console.error " + Array.prototype.join.call(arguments, " ")); paint(); oe.apply(w.console, arguments); };
+    try {
+      w.addEventListener("error", function (e) { window.__errs.push(e.message + " @" + e.lineno); paint(); });
+      var oe = w.console.error;
+      w.console.error = function () { window.__errs.push("console.error " + Array.prototype.join.call(arguments, " ")); paint(); oe.apply(w.console, arguments); };
+    } catch (e) { window.__errs.push("hook " + e.message); }
     paint();
-  });
-  window.addEventListener("error", function (e) { window.__errs.push("top " + e.message); paint(); });
+  }
+
   function paint() {
     var w = i.contentWindow;
     var ok = !!(w && w.APP_CONFIG && w.Quests && w.Exercises && w.MultiSport && w.Progress);
@@ -40,7 +41,19 @@
       "\nscrollWidth: " + sw +
       "\nerrors: " + window.__errs.length + (window.__errs.length ? "\n" + window.__errs.join("\n") : "");
   }
-  setTimeout(paint, 800);
+
+  // 앱 HTML을 받아 정적 자산에 실행마다 다른 ts를 붙여 캐시를 우회한 뒤 srcdoc으로 띄웁니다.
+  fetch("../index.html?ts=" + ts, { cache: "no-store" })
+    .then(function (r) { return r.text(); })
+    .then(function (html) {
+      var patched = html.replace(/\?v=0\.1\.9/g, "?v=0.1.9&ts=" + ts)
+        .replace("<head>", "<head><base href=\"../\">");
+      i.addEventListener("load", hook);
+      i.srcdoc = patched;
+    })
+    .catch(function (e) {
+      document.getElementById("err").textContent = "fetch 실패: " + e.message;
+    });
 </script>
 </body>
 </html>
