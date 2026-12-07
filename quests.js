@@ -306,7 +306,7 @@
       cool = m <= 40 ? 2 : m <= 60 ? 3 : 4;
       warm = clampInt(m * 0.10, 2, 6);
       mob = clampInt(m * 0.08, 2, 6);
-      warmSet = clampInt(m * 0.05, 1, 4);
+      warmSet = clampInt(m * 0.07, 1, 5);
     }
     var main = m - warm - mob - warmSet - cool;
     return {
@@ -441,7 +441,11 @@
 
   function buildSession(envs, level, candidate, sport, minutes) {
     var plan = allocPlan(minutes);
-    var first = envs[0] || "home";
+    var sports = Array.isArray(sport) ? sport : (sport && sport !== "none" ? [sport] : []);
+    var mainSport = sports[0] || "none";
+    var lead = sportLead(envs, mainSport);
+    // 오늘 세션은 1순위 종목을 할 수 있는 환경에서 진행합니다(그곳 기준으로 웜업·쿨다운도 짠다).
+    var first = (lead && lead.env) || envs[0] || "home";
     var groups = [];
     var n = 0;
 

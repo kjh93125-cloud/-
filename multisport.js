@@ -101,10 +101,10 @@
       for (var j = i + 1; j < list.length; j++) {
         var p = PAIR[key2(list[i], list[j])];
         if (p) {
-          if (synergy.length < 4) synergy.push(list[i] + " + " + list[j] + " — " + p.good);
-          if (risks.length < 4) risks.push(list[i] + " + " + list[j] + " — " + p.bad);
+          if (synergy.length < 4) synergy.push(label(list[i]) + " + " + label(list[j]) + " — " + p.good);
+          if (risks.length < 4) risks.push(label(list[i]) + " + " + label(list[j]) + " — " + p.bad);
         } else {
-          synergy.push(list[i] + " + " + list[j] + " — 부하가 다른 부위라 상호 회복에 도움이 됩니다.");
+          synergy.push(label(list[i]) + " + " + label(list[j]) + " — 부하가 다른 부위라 상호 회복에 도움이 됩니다.");
         }
       }
     }
@@ -131,6 +131,9 @@
     }
     if (level === "starter" || level === "novice") {
       risks.push("입문·초보 구간에서는 1순위 종목 위주로 하고, 보조 종목은 주 1회 20분 이내로만 넣는 편이 안전합니다.");
+    }
+    if (level === "adv") {
+      risks.push("상급은 두 종목 모두 고볼륨이 되기 쉽습니다. 한 주에 한 종목만 고볼륨 주간으로 두고, 다른 종목은 유지 주간으로 돌리세요.");
     }
 
     var allocLines = sp.map(function (s, idx) {
