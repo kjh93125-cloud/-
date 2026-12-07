@@ -32,11 +32,15 @@
     profileDone: false, scanDone: false, questDone: false,
     scheduleMode: "fixed", schedule: { "월": 0, "화": 0, "수": 0, "목": 0, "금": 0, "토": 0, "일": 0 },
     equalSplit: false, sportsOrder: [], orderOpen: false,
+    loads: {},
     filterSport: "all", condition: "ok", boost: false, homeOnly: false, joints: [],
     baMode: "overlay",
     wizard: { stage: "now", nowId: null, goalId: null, rec: null, params: null },
     boundWizard: false, boundToday: false
   };
+
+  /* 저장된 사용자 무게(종목별) — 온보딩보다 오래 살아남습니다. */
+  if (window.Weights && window.Weights.loadAll) S.loads = window.Weights.loadAll();
 
   function $(id) { return document.getElementById(id); }
   function qsa(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
@@ -1909,7 +1913,7 @@
     if ($("todayLine")) {
       $("todayLine").innerHTML = g && g.items.length
         ? '<b>오늘 할 일</b> ' + g.items.slice(0, 3).map(function (it) {
-          return esc(it.name) + ' <em>' + esc(String(it.detail || "").split(" · ")[0]) + '</em>';
+          return esc(it.name) + (it.load ? ' ' + esc(window.Weights.kgText(it.load, it.load.kg)) : '') + ' <em>' + esc(String(it.detail || "").split(" · ")[0]) + '</em>';
         }).join(" · ") + (g.items.length > 3 ? ' <em>외 ' + (g.items.length - 3) + '개</em>' : "")
         : '<b>오늘 할 일</b> 잠시 후 계산합니다.';
     }
@@ -2245,6 +2249,9 @@
     return {
       envs: S.homeOnly ? ["home"] : S.envs,
       level: S.level,
+      gender: S.gender,
+      weight: S.weight,
+      loads: S.loads || {},
       sports: sports,
       sportMain: sports[0] || "none",
       sessions: S.sessions,
@@ -2254,7 +2261,77 @@
     };
   }
 
-  function renderQuests() {
+  /* ---------- 무게 조절 UI (kg 직접 입력 · ±0.5 · ±2.5/±2) ---------- */
+  function kgNum(v) { return window.Weights ? window.Weights.fmtNum(v) : String(v); }
+
+  function weightRow(d, load) {
+    if (!load) return "";
+    var db = load.kind === "dumbbell";
+    var jump = db ? 2 : 2.5;
+    return '<div class="wt-row" role="group" aria-label="' + esc(d.name) + ' 무게 조절">' +
+      '<button type="button" class="wt-btn" data-wt-delta="-' + jump + '" aria-label="' + jump + 'kg 줄이기">−' + jump + '</button>' +
+      '<button type="button" class="wt-btn" data-wt-delta="-0.5" aria-label="0.5kg 줄이기">−0.5</button>' +
+      '<label class="wt-num"><input type="number" inputmode="decimal" min="0" max="' + load.max + '" step="0.5" value="' + kgNum(load.kg) + '" data-wt-num="1" aria-label="' + esc(d.name) + ' 본 세트 무게(kg)"><span>kg</span></label>' +
+      '<button type="button" class="wt-btn" data-wt-delta="0.5" aria-label="0.5kg 늘리기">+0.5</button>' +
+      '<button type="button" class="wt-btn" data-wt-delta="' + jump + '" aria-label="' + jump + 'kg 늘리기">+' + jump + '</button>' +
+      '</div>' +
+      '<p class="wt-note">' + (db ? "덤벨은 한 손 무게" : "바·원판 포함 총 무게") +
+        ' · 앱 추천 ' + window.Weights.kgText(load, load.base) +
+        (load.custom ? ' <button type="button" class="wt-reset" data-wt-reset="1">추천으로</button>' : "") + '</p>';
+  }
+
+  function applyWeight(li, kg) {
+    var W = window.Weights;
+    if (!W || !li || !li.dataset.wtName) return;
+    var name = li.dataset.wtName;
+    var kind = li.dataset.wtKind || "machine";
+    var v = Math.round(Number(kg) * 2) / 2;
+    if (!isFinite(v)) return;
+    v = Math.max(W.minOf(kind), Math.min(W.maxOf(kind), v));
+    W.setOverride(name, v);
+    S.loads = W.loadAll();
+    var per = li.dataset.wtPer === "1" ? "각 " : "";
+    renderQuests(true);
+    toast(name + " " + per + W.fmtNum(v) + "kg — 웜업 세트도 다시 계산했습니다.");
+  }
+
+  function bindWeightUI() {
+    if (S.boundWeight) return;
+    S.boundWeight = true;
+    $("dailyList").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-wt-delta]");
+      if (b) {
+        e.preventDefault(); e.stopPropagation();
+        var li = b.closest("[data-item]");
+        if (!li) return;
+        applyWeight(li, Number(li.dataset.wtKg) + Number(b.dataset.wtDelta));
+        return;
+      }
+      var r = e.target.closest("[data-wt-reset]");
+      if (r) {
+        e.preventDefault(); e.stopPropagation();
+        var li2 = r.closest("[data-item]");
+        if (!li2) return;
+        window.Weights.clearOverride(li2.dataset.wtName);
+        S.loads = window.Weights.loadAll();
+        var nm = li2.dataset.wtName;
+        renderQuests(true);
+        toast(nm + " — 앱 추천 무게로 되돌렸습니다.");
+      }
+    });
+    $("dailyList").addEventListener("change", function (e) {
+      var inp = e.target.closest("[data-wt-num]");
+      if (!inp) return;
+      var li = inp.closest("[data-item]");
+      if (!li) return;
+      if (String(inp.value).trim() === "") { renderQuests(true); return; }
+      var v = Number(inp.value);
+      if (!isFinite(v)) { renderQuests(true); return; }
+      applyWeight(li, v);
+    });
+  }
+
+  function renderQuests(keep) {
     var q = window.Quests.build(questState(), S.goal, { condition: S.condition, boost: S.boost, joints: S.joints });
     S.plan = q.plan;
     S.todayQ = q;
@@ -2282,6 +2359,15 @@
     S.setSig = planSig;
     var restSec = q.plan.micro ? [20, 30] : [60, 90];
 
+    // 무게만 바꿔 다시 그릴 때는 체크한 항목을 유지합니다(웜업은 무게가 바뀌면 다시 봐야 하므로 제외).
+    var keepChecks = {};
+    if (keep) {
+      qsa("#dailyList input[type=checkbox]").forEach(function (cb) {
+        var li = cb.closest("[data-item]");
+        if (cb.checked && li && String(li.dataset.item).indexOf("warmupSet") !== 0) keepChecks[li.dataset.item] = 1;
+      });
+    }
+
     $("dailyList").innerHTML = q.daily.map(function (g) {
       return '<div class="phase">' +
         '<div class="phase-head"><span class="phase-n">' + g.n + '</span><span>' + g.title + '</span><span class="badge gray" style="margin-left:auto;font-weight:700">' + g.time + '</span></div>' +
@@ -2290,6 +2376,10 @@
           var key = g.key + i;
           var guide = '<button type="button" class="ex-info" data-guide="' + esc(d.name) + '" aria-label="' + esc(d.name) + ' 자세 보기" title="자세 보기">?</button>';
           var safeTag = d.safe ? ' <span class="badge warn" style="font-weight:700">교체</span>' : "";
+          /* 웜업 체크리스트는 운동 ? 버튼 없이 무게 숫자만 또렷하게 보여 줍니다. */
+          if (d.warm) {
+            return '<li class="q-item warm" data-item="' + key + '"><input type="checkbox" id="q' + key + '" data-quest="1"><label for="q' + key + '"><b>' + d.name + '</b><small>' + d.detail + '</small></label></li>';
+          }
           if (g.key !== "main") {
             var id = "q" + key;
             return '<li class="q-item" data-item="' + key + '"><input type="checkbox" id="' + id + '" data-quest="1"><label for="' + id + '"><b>' + d.name + safeTag + '</b><small>' + d.detail + '</small></label>' + guide + '</li>';
@@ -2301,9 +2391,14 @@
           for (var si = 1; si <= total; si++) {
             pips += '<button type="button" class="set-pip' + (si <= done ? " on" : "") + '" data-item="' + key + '" data-set="' + si + '" aria-pressed="' + (si <= done ? "true" : "false") + '" aria-label="' + esc(d.name) + " " + si + '세트 완료">' + si + '</button>';
           }
-          return '<li class="q-item has-sets' + (total > 0 && done >= total ? " done" : "") + '" data-item="' + key + '" data-main="1">' +
+          var load = d.load;
+          var wtAttrs = load
+            ? ' data-wt-name="' + esc(d.name) + '" data-wt-env="' + esc(d.env || "gym") + '" data-wt-kind="' + load.kind + '" data-wt-kg="' + load.kg + '" data-wt-per="' + (load.perHand ? 1 : 0) + '"'
+            : "";
+          return '<li class="q-item has-sets' + (total > 0 && done >= total ? " done" : "") + '" data-item="' + key + '" data-main="1"' + wtAttrs + '>' +
             '<div class="q-top"><b>' + d.name + safeTag + '</b>' + guide + '</div>' +
             '<small>' + d.detail + '</small>' +
+            weightRow(d, load) +
             '<div class="set-row">' +
             '<div class="set-pips" role="group" aria-label="' + esc(d.name) + ' 세트 완료">' + pips + '</div>' +
             '<span class="set-count">' + done + "/" + total + '</span>' +
@@ -2320,6 +2415,13 @@
         celebrateFirstQuest();
       });
     });
+    if (keep) {
+      boxes.forEach(function (cb) {
+        var li = cb.closest("[data-item]");
+        if (li && keepChecks[li.dataset.item]) cb.checked = true;
+      });
+    }
+    bindWeightUI();
 
     if (!S.boundSets) {
       S.boundSets = true;
@@ -2625,7 +2727,7 @@
     }
 
     if (has(/스쿼트|데드|프레스|로우|풀업|힙/)) {
-      out.push({ lv: "info", text: "본운동 첫 동작은 50~60% 가벼운 세트로 1세트 먼저 하세요. 위 3단계 웜업 세트와 이어집니다." });
+      out.push({ lv: "info", text: "본운동 첫 동작은 위 웜업 세트의 마지막 kg보다 가볍게 1세트 먼저 하세요. 화면에 계산된 kg 순서를 그대로 따르면 됩니다." });
     }
     var push = has(/푸시업|프레스|딥스|숄더|벤치/);
     var pull = has(/로우|풀업|풀다운|수건|랫풀/);

@@ -696,6 +696,33 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 }
 .rest-mini:active { background: var(--bg-soft); }
 
+/* ---------- v0.2.2 · 종목별 실제 kg 무게 조절 ---------- */
+.wt-row { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
+.wt-btn {
+  flex: 0 0 auto; min-width: 42px; height: 36px; padding: 0 5px; border-radius: 10px;
+  border: 1.5px solid var(--line-strong); background: #fff; color: var(--ink-2);
+  font-size: 11.5px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums;
+}
+.wt-btn:active { background: #eef8f6; border-color: var(--brand); color: var(--brand-ink); }
+.wt-num {
+  flex: 1 1 auto; min-width: 0; height: 36px; display: flex; align-items: center; gap: 3px;
+  padding: 0 8px; border-radius: 10px; border: 1.5px solid #bfe3dc; background: #f2fbf9;
+}
+.wt-num input {
+  flex: 1 1 auto; min-width: 0; width: 100%; height: auto; border: 0; background: transparent; padding: 0;
+  text-align: right; font-size: 17px; font-weight: 900; color: var(--brand-ink);
+  font-variant-numeric: tabular-nums; -moz-appearance: textfield; appearance: textfield;
+}
+.wt-num input::-webkit-outer-spin-button, .wt-num input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.wt-num span { flex: 0 0 auto; font-size: 11.5px; font-weight: 800; color: var(--brand-ink); }
+.wt-note { margin: 5px 0 0; font-size: 11px; line-height: 1.45; color: var(--sub); }
+.wt-reset {
+  border: 0; background: none; padding: 0 0 0 2px; font-size: 11px; font-weight: 800;
+  color: var(--brand); text-decoration: underline;
+}
+.daily li.warm { background: #fbfcfd; }
+.daily li.warm b { font-variant-numeric: tabular-nums; color: var(--brand-ink); }
+
 .rest-bar {
   position: fixed; left: 50%; transform: translateX(-50%); bottom: 92px; z-index: 45;
   width: min(calc(100vw - 32px), 508px); display: flex; align-items: center; gap: 8px;

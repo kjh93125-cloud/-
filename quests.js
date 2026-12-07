@@ -28,26 +28,10 @@
     outdoor: [{ n: "고관절 힌지", d: "10회" }, { n: "어깨 회전", d: "10회씩" }]
   };
 
-  function warmupSet(env, level) {
-    if (env === "gym" && level === "adv") {
-      return [
-        { n: "빈 봉(또는 40%)", d: "10회 · 자세 확인" },
-        { n: "본 중량의 55%", d: "5회" },
-        { n: "본 중량의 72%", d: "3회" },
-        { n: "본 중량의 85%", d: "1회 · 첫 작업 세트 준비" }
-      ];
-    }
-    if (env === "gym" && level !== "starter") {
-      return [
-        { n: "빈 봉(또는 30~40%)", d: "10회 · 자세 확인" },
-        { n: "본 중량의 60%", d: "5회" },
-        { n: "본 중량의 75%", d: "3회" }
-      ];
-    }
-    if (env === "gym") {
-      return [{ n: "가벼운 기구로 1세트", d: "10회 · 자세 확인" }];
-    }
-    return [{ n: "본운동 첫 동작을 낮은 강도로", d: "8~10회 1세트 · 자세 확인" }];
+  // 무게 기구가 없는 환경(집·수영장·야외)의 웜업 — 낮은 강도 1세트
+  function bodyWarmupSet(env) {
+    if (env === "pool") return [{ name: "가벼운 스트로크 25m", detail: "1회 · 호흡 편하게" }];
+    return [{ name: "본운동 첫 동작을 가볍게", detail: "8~10회 1세트 · 자세 확인" }];
   }
 
   // r: [입문, 초보, 중급] 세트·반복
@@ -612,11 +596,13 @@
     var lead = sportLead(envs, mainSport);
     // 오늘 세션은 1순위 종목을 할 수 있는 환경에서 진행합니다(그곳 기준으로 웜업·쿨다운도 짠다).
     var first = (lead && lead.env) || envs[0] || "home";
+    var prof = { gender: opts.gender || "male", weight: opts.weight || 72 };
+    var loads = opts.loads || {};
 
     // 1~5분은 마이크로 루틴으로: 단계 수를 줄이고 입력한 분에 정확히 맞춥니다.
     if (plan.micro) {
       var mg = microGroups(plan.target, envs[0] || "home");
-      return { groups: mg, plan: plan, mainCount: 2, env: envs[0] || "home" };
+      return { groups: mg, plan: plan, mainCount: 2, env: envs[0] || "home", mainItems: [], warmGroup: null };
     }
 
     var groups = [];
@@ -642,15 +628,14 @@
       items: mobSrc.slice(0, mN).map(function (x) { return { name: x.n, detail: x.d }; })
     });
 
-    // 3) 웜업 세트 — 초단축(15분 이하)에서는 생략하고 본운동 첫 세트를 가볍게 시작합니다.
+    // 3) 웜업 세트 — 본운동 종목이 정해진 뒤 실제 kg으로 채웁니다.
+    var warmGroup = null;
     if (plan.warmSet > 0) {
-      groups.push({
-        key: "warmupSet", n: ++n, title: "웜업 세트(점진적 상승)", time: plan.warmSet + "분",
-        tip: first === "gym"
-          ? "본 중량으로 바로 시작하지 않습니다. 빈 봉(또는 30~40%) 10회 → 60% 5회 → 75% 3회 순서로 올립니다."
-          : "집·야외·수영장은 낮은 강도 동작 1세트로 관절과 근육을 먼저 깨웁니다.",
-        items: warmupSet(first, level).map(function (x) { return { name: x.n, detail: x.d }; })
-      });
+      warmGroup = {
+        key: "warmupSet", n: ++n, title: "웜업 세트", time: plan.warmSet + "분",
+        tip: "", items: []
+      };
+      groups.push(warmGroup);
     }
 
     // 4) 본운동 — 남은 시간을 종목 수로 나눠 항목별 세트를 맞춥니다.
@@ -676,6 +661,25 @@
         return { name: it.name, detail: adjustSets(it.detail, "up"), reps: adjustSets(it.reps || "", "up"), site: it.site, env: it.env };
       });
     }
+    // 종목별 권장 본 세트 무게(kg) — 사용자가 저장한 무게가 있으면 그것을 씁니다.
+    mainItems.forEach(function (it) {
+      it.load = (window.Weights && window.Weights.plan)
+        ? window.Weights.plan(it.name, it.env, prof, level, loads[it.name])
+        : null;
+    });
+    if (warmGroup) {
+      var wItems = (window.Weights && window.Weights.sessionWarmup)
+        ? window.Weights.sessionWarmup(mainItems, prof, level)
+        : [];
+      if (wItems.length) {
+        warmGroup.items = wItems;
+        warmGroup.title = "웜업 세트(실제 무게)";
+        warmGroup.tip = "아래 kg 숫자를 순서대로 올린 뒤 본 세트를 시작합니다. 본운동 무게를 바꾸면 이 숫자도 바로 다시 계산됩니다.";
+      } else {
+        warmGroup.items = bodyWarmupSet(first);
+        warmGroup.tip = "집·야외·수영장은 낮은 강도 동작 1세트로 관절과 근육을 먼저 깨웁니다.";
+      }
+    }
     var mainTip = plan.short
       ? "10~15분은 핵심 동작만 남긴 컴팩트 세트입니다. 세트를 늘리기보다 자세와 호흡을 먼저 지키세요."
       : plan.target >= 60
@@ -700,7 +704,7 @@
       items: coolItems
     });
 
-    return { groups: groups, plan: plan, mainCount: mainItems.length, env: first };
+    return { groups: groups, plan: plan, mainCount: mainItems.length, env: first, mainItems: mainItems, warmGroup: warmGroup, profile: prof };
   }
 
   function stage1Main(envs, level) {
@@ -754,12 +758,30 @@
     // 세션 환경을 먼저 정하고, Stage 1 문구도 같은 환경 기준으로 씁니다.
     var session = buildSession(envs, level, candidate || { priority: ["core"] }, sports, state.sessionMin, {
       condition: opts.condition || "ok",
-      boost: !!opts.boost
+      boost: !!opts.boost,
+      gender: state.gender || "male",
+      weight: state.weight || 72,
+      loads: state.loads || {}
     });
     if (opts.joints && opts.joints.length) {
       session.groups.forEach(function (g) {
         g.items = g.items.map(function (it) { return safeItem(it, opts.joints, session.env); });
       });
+      // 교체된 동작은 무게도 다시 계산해야 하므로 본운동·웜업을 같은 기준으로 맞춥니다.
+      var mg = session.groups.filter(function (g) { return g.key === "main"; })[0];
+      if (mg) session.mainItems = mg.items;
+      var prof = { gender: state.gender || "male", weight: state.weight || 72 };
+      var loadsMap = state.loads || {};
+      session.mainItems.forEach(function (it) {
+        it.load = (window.Weights && window.Weights.plan)
+          ? window.Weights.plan(it.name, it.env, prof, level, loadsMap[it.name])
+          : null;
+      });
+      if (session.warmGroup) {
+        var rebuilt = (window.Weights && window.Weights.sessionWarmup)
+          ? window.Weights.sessionWarmup(session.mainItems, prof, level) : [];
+        session.warmGroup.items = rebuilt.length ? rebuilt : bodyWarmupSet(session.env);
+      }
     }
     var stageEnvs = session.env ? [session.env].concat(envs.filter(function (e) { return e !== session.env; })) : envs;
 
