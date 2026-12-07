@@ -150,11 +150,17 @@
     var fr2 = document.getElementById("f390");
     /* 이전 서비스워커 캐시가 새 파일을 가리지 않게 정리 */
     try {
-      var regs = await navigator.serviceWorker.getRegistrations();
-      regs = regs.filter(function (r) { return (r.scope || "").indexOf("/preview/") >= 0; });
-      await Promise.all(regs.map(function (r) { return r.unregister(); }));
-      var ks = await caches.keys();
-      await Promise.all(ks.filter(function (k) { return k.indexOf("bodyscan-") === 0; }).map(function (k) { return caches.delete(k); }));
+      /* 서비스워커 정리가 늦어도 점검이 멈추지 않게 2초 상한을 둡니다. */
+      await Promise.race([
+        (async function () {
+          var regs = await navigator.serviceWorker.getRegistrations();
+          regs = regs.filter(function (r) { return (r.scope || "").indexOf("/preview/") >= 0; });
+          await Promise.all(regs.map(function (r) { return r.unregister(); }));
+          var ks = await caches.keys();
+          await Promise.all(ks.filter(function (k) { return k.indexOf("bodyscan-") === 0; }).map(function (k) { return caches.delete(k); }));
+        })(),
+        sleep(2000)
+      ]);
     } catch (e) { /* 서비스워커 미지원이면 그냥 진행 */ }
 
     await load(fr, 360);
