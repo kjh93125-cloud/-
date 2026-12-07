@@ -214,6 +214,7 @@
       var stats = d.querySelectorAll("#dataStats .data-stat").length;
       if (stats === 6) pass(label + " 저장 현황 6칸(스캔 포함)"); else fail(label + " 저장 현황", stats);
       if (d.getElementById("btnWipeStart")) pass(label + " 전체 삭제 버튼"); else fail(label + " 삭제 버튼 없음");
+      if (d.getElementById("routineBox")) pass(label + " 내 루틴 저장"); else fail(label + " 루틴 저장 없음");
       if (d.querySelector("#dataCard details")) pass(label + " 개인정보 처리 요약"); else fail(label + " 개인정보 요약 없음");
 
       /* 서비스워커 */

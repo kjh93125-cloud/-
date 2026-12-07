@@ -143,7 +143,7 @@ def main():
         print("\n승격 중단 — 위 항목을 해결한 뒤 다시 실행하세요.")
         return 1
     print("  ✓ 모든 점검 통과")
-    print("  ✓ 신규 저장소 키: tune.v1 · scans.v1 · gear.v1 · injury.v1 · superset.v1")
+    print("  ✓ 신규 저장소 키: tune.v1 · scans.v1 · gear.v1 · injury.v1 · superset.v1 · routines.v1")
     print("  ✓ v0.3.0 저장소 키·스키마 유지 확인 (v1 `fitplace.bodyscan.beta.v1`, v2 `fitplace.bodyscan.log.v2`, 무게 `loads.v1`, 온보딩 `onboard.v2`)")
     return 0
 
