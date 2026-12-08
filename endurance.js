@@ -9,7 +9,8 @@
 (function () {
   "use strict";
 
-  var KEY = "fitplace.bodyscan.endurance.v1";
+  /* 키 이름은 constants.js/state.js 한 곳에서만 정합니다(W1). */
+  var KEY = (window.Store ? window.Store.key("ENDURANCE") : "fitplace.bodyscan.endurance.v1");
   var KEEP = 400;
   var STROKES = ["자유형", "배영", "평영", "접영", "혼영", "드릴·킥"];
 
@@ -49,22 +50,16 @@
   function round2(v) { return Math.round(Number(v) * 100) / 100; }
 
   function read() {
-    try {
-      var raw = localStorage.getItem(KEY);
-      var d = raw ? JSON.parse(raw) : null;
-      if (!d || typeof d !== "object" || !Array.isArray(d.items)) return { v: 1, items: [] };
-      return d;
-    } catch (e) { return { v: 1, items: [] }; }
+    var d = window.Store ? window.Store.get("ENDURANCE") : null;
+    if (!d || typeof d !== "object" || !Array.isArray(d.items)) return { v: 1, items: [] };
+    return d;
   }
   function write(d) {
-    try {
-      var floor = shiftKey(dayKey(), -KEEP);
-      d.items = (d.items || []).filter(function (x) { return x && x.date >= floor; }).slice(-500);
-      d.v = 1;
-      d.savedAt = new Date().toISOString();
-      localStorage.setItem(KEY, JSON.stringify(d));
-      return true;
-    } catch (e) { return false; }
+    var floor = shiftKey(dayKey(), -KEEP);
+    d.items = (d.items || []).filter(function (x) { return x && x.date >= floor; }).slice(-500);
+    d.v = 1;
+    d.savedAt = new Date().toISOString();
+    return window.Store ? window.Store.set("ENDURANCE", d) : false;
   }
 
   function add(entry) {

@@ -1,0 +1,55 @@
+/* ============================================================
+   체형스캔 BETA — v0.7.1 추가 스타일
+   · 상단 공통 배너: 저장 실패 · 손상 복구 · 새 버전 · 오류 안내
+   ============================================================ */
+
+.bs-top-notice {
+  position: fixed;
+  top: max(8px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: calc(100% - 24px);
+  max-width: 460px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #101828;
+  color: #fff;
+  font-size: 12.5px;
+  line-height: 1.45;
+  box-shadow: 0 10px 28px rgba(16, 24, 40, .28);
+}
+.bs-top-notice[hidden] { display: none; }
+.bs-top-notice-text { flex: 1 1 auto; }
+.bs-top-notice-btn {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  border: 1px solid rgba(255, 255, 255, .45);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .14);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.bs-top-notice-btn:active { background: rgba(255, 255, 255, .26); }
+.bs-top-notice-x {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #d0d5dd;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.bs-top-notice.error { background: #b42318; }
+.bs-top-notice.warn { background: #b54708; }
+.bs-top-notice.ok { background: #027a48; }
+.bs-top-notice.update { background: #0f766e; }

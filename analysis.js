@@ -321,45 +321,71 @@
         v.setAttribute("playsinline", "");
         v.preload = "auto";
         var url = URL.createObjectURL(file);
+        var canvas = null, ctx = null, settled = false;
+
+        /* iOS Safari 는 프레임·Blob 을 오래 붙들면 탭이 통째로 죽습니다.
+           끝나는 즉시(성공·실패·취소 모두) 영상 소스·Blob URL·캔버스를 놓아 줍니다. */
+        function release() {
+          try { if (v) { v.removeAttribute("src"); v.srcObject = null; v.load(); } } catch (e) { console.warn("[analysis] 영상 해제 실패", e && e.message); }
+          try { URL.revokeObjectURL(url); } catch (e) { console.warn("[analysis] Blob URL 해제 실패", e && e.message); }
+          try { if (canvas) { canvas.width = 0; canvas.height = 0; } } catch (e) { console.warn("[analysis] 캔버스 해제 실패", e && e.message); }
+          canvas = null; ctx = null;
+        }
+        function finish(err, value) {
+          if (settled) return;
+          settled = true;
+          release();
+          if (err) reject(err); else resolve(value);
+        }
+
         v.src = url;
 
         once(v, "loadedmetadata", 10000).then(function () {
           var dur = isFinite(v.duration) ? v.duration : 0;
-          if (dur < 0.4) return reject(new Error("video_too_short"));
+          if (dur < 0.4) return finish(new Error("video_too_short"));
           dur = Math.min(dur, A.maxVideoSeconds);
           var vw = v.videoWidth, vh = v.videoHeight;
-          if (!vw || !vh) return reject(new Error("video_read_failed"));
+          if (!vw || !vh) return finish(new Error("video_read_failed"));
           var scale = Math.min(1, A.frameMaxWidth / vw);
-          var canvas = makeCanvas(vw * scale, vh * scale);
-          var ctx = canvas.getContext("2d", { willReadFrequently: true });
+          canvas = makeCanvas(vw * scale, vh * scale);
+          ctx = canvas.getContext("2d", { willReadFrequently: true });
 
           var step = Math.max(0.18, dur / A.maxFrames);
           var times = [];
           for (var t = 0.04; t < dur; t += step) times.push(t);
 
+          /* 프레임은 한 장씩 처리하고, 남겨야 하는 수치만 담습니다.
+             (MediaPipe 원본 좌표 배열 lm 은 finalize 가 쓰지 않으므로 즉시 버립니다) */
           var frames = [];
           var i = 0;
           function nextFrame() {
-            /*@v070:abort*/ if (hooksS.cancelled && hooksS.cancelled()) return reject(new Error("aborted"));
-            if (i >= times.length) return resolve(frames);
+            /*@v070:abort*/ if (hooksS.cancelled && hooksS.cancelled()) return finish(new Error("aborted"));
+            if (i >= times.length) return finish(null, frames);
             var t = times[i++];
             seek(v, t).then(function () {
               try {
                 ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
                 var f = detectFrame(null, canvas, i);
-                if (f) { f.t = t; frames.push(f); }
-              } catch (e) { /* skip frame */ }
+                if (f) {
+                  f.t = t;
+                  delete f.lm;                 // 원본 관절 좌표는 여기서 해제
+                  frames.push(f);
+                }
+              } catch (e) { console.warn("[analysis] 프레임 분석 실패", e && e.message); }
               if (hooksS.onFrame) hooksS.onFrame(i / times.length, frames.length);
               setTimeout(nextFrame, 0);
-            });
+            }).catch(function (err) { finish(err || new Error("video_read_failed")); });
           }
           nextFrame();
-        }).catch(function () { reject(new Error("video_read_failed")); });
-
-        setTimeout(function () { URL.revokeObjectURL(url); }, 120000);
+        }).catch(function () { finish(new Error("video_read_failed")); });
       });
     }).then(function (frames) {
-      return finalize(frames, { temporal: true, mode: "video" });
+      try {
+        return finalize(frames, { temporal: true, mode: "video" });
+      } finally {
+        /* finalize 뒤에는 프레임 배열을 붙들지 않습니다(참조 즉시 해제). */
+        frames.length = 0;
+      }
     });
   }
 
@@ -388,10 +414,12 @@
             var canvas = makeCanvas(o.img.width * scale, o.img.height * scale);
             canvas.getContext("2d", { willReadFrequently: true }).drawImage(o.img, 0, 0, canvas.width, canvas.height);
             var f = detectFrame(null, canvas, i);
-            if (f) { f.t = i; frames.push(f); }
+            if (f) { f.t = i; delete f.lm; frames.push(f); }
             URL.revokeObjectURL(o.url);
+            canvas.width = 0; canvas.height = 0;   // 사진 한 장 처리 후 즉시 해제
+            o.img = null;
             if (hooksS.onFrame) hooksS.onFrame((i + 1) / list.length, frames.length);
-          }).catch(function () { /* skip photo */ });
+          }).catch(function (err) { console.warn("[analysis] 사진 한 장 건너뜀", err && err.message); });
         });
       });
       return chain.then(function () { return frames; });

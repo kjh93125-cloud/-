@@ -77,7 +77,7 @@
     $("lcShot").addEventListener("click", function () {
       close();
       var input = $("mediaInput");
-      if (input) { try { input.click(); } catch (e) { /* 무시 */ } }
+      if (input) { try { input.click(); } catch (e) { console.warn("[livecam] 선택 기능 실패", e && e.message); } }
     });
     document.addEventListener("keydown", onKey, true);
   }
@@ -105,7 +105,10 @@
       var stage = $("lcStage");
       if (stage) stage.classList.toggle("mirror-off", facing !== "user");
       var play = video.play ? video.play() : null;
-      if (play && play.catch) play.catch(function () {});
+      if (play && play.catch) play.catch(function (err) {
+        /* 자동재생이 막혀도 다음 탭/터치에서 이어집니다 — 조용히 넘기지 않고 한 줄 남깁니다. */
+        console.warn("[livecam] 카메라 자동재생 대기", err && err.name);
+      });
       running = true;
       loadEngine();
       loop(performance.now());
@@ -121,7 +124,7 @@
 
   function stopStream() {
     if (stream) {
-      stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) { /* 무시 */ } });
+      stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) { console.warn("[livecam] 선택 기능 실패", e && e.message); } });
       stream = null;
     }
   }
@@ -218,7 +221,7 @@
         n++;
       }
       light = n ? sum / n : 160;
-    } catch (e) { /* 캔버스를 못 읽어도 안내는 계속 */ }
+    } catch (e) { console.warn("[livecam] 선택 기능 실패", e && e.message); }
     return light;
   }
 
@@ -335,7 +338,7 @@
     if (root) root.hidden = true;
     document.body.style.overflow = "";
     document.removeEventListener("keydown", onKey, true);
-    if (ctx && canvas) { try { ctx.clearRect(0, 0, canvas.width, canvas.height); } catch (e) { /* 무시 */ } }
+    if (ctx && canvas) { try { ctx.clearRect(0, 0, canvas.width, canvas.height); } catch (e) { console.warn("[livecam] 선택 기능 실패", e && e.message); } }
   }
 
   window.LiveCoach = {

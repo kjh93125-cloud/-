@@ -110,7 +110,7 @@
           if (!st || !(Number(st.e1rm) > 0)) return;
           if (!seen[name]) seen[name] = { name: name, last: st.lastDate || "", count: 0 };
         });
-      } catch (e) { /* 기록이 없어도 동작 */ }
+      } catch (e) { console.warn("[charts] 선택 기능 실패", e && e.message); }
     }
     return Object.keys(seen).map(function (k) { return seen[k]; })
       .sort(function (a, b) { return a.last < b.last ? 1 : a.last > b.last ? -1 : a.count - b.count; });

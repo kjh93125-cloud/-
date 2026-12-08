@@ -9,8 +9,9 @@
 (function () {
   "use strict";
 
-  var KEY = "fitplace.bodyscan.log.v2";
-  var V1_KEY = "fitplace.bodyscan.beta.v1";
+  /* 키 이름은 constants.js/state.js 한 곳에서만 정합니다(W1). */
+  var KEY = (window.Store ? window.Store.key("LOG") : "fitplace.bodyscan.log.v2");
+  var V1_KEY = (window.Store ? window.Store.key("PROGRESS") : "fitplace.bodyscan.beta.v1");
   var KEEP_DAYS = 400;
   var HISTORY_KEEP = 24;
   var PAIN_SITES = ["shoulder", "knee", "waist"];
@@ -68,8 +69,7 @@
   function migrate(d) {
     if (d.migrated) return d;
     d.migrated = true;
-    var raw = null;
-    try { raw = window.localStorage.getItem(V1_KEY); } catch (e) { raw = null; }
+    var raw = window.Store ? window.Store.getRaw("PROGRESS") : null;
     if (!raw) return d;
     var old;
     try { old = JSON.parse(raw); } catch (e) { return d; }
@@ -89,23 +89,15 @@
     return d;
   }
 
+  /* Store 가 parse → migrate → validate 를 마친 값만 돌려줍니다(손상 시 기본값). */
   function read() {
-    var d;
-    try {
-      var raw = window.localStorage.getItem(KEY);
-      d = raw ? normalize(JSON.parse(raw)) : empty();
-    } catch (e) {
-      d = empty();
-    }
-    return migrate(d);
+    var d = window.Store ? window.Store.get("LOG") : null;
+    return migrate(normalize(d || empty()));
   }
 
   function write(d) {
-    try {
-      d.savedAt = new Date().toISOString();
-      window.localStorage.setItem(KEY, JSON.stringify(d));
-      return true;
-    } catch (e) { return false; }
+    d.savedAt = new Date().toISOString();
+    return window.Store ? window.Store.set("LOG", d) : false;
   }
 
   function copy(o) { return JSON.parse(JSON.stringify(o)); }
@@ -515,7 +507,7 @@
   }
 
   function clearAll() {
-    try { window.localStorage.removeItem(KEY); return true; } catch (e) { return false; }
+    return window.Store ? window.Store.remove("LOG") : false;
   }
 
   /* 백업/복원용 */

@@ -9,7 +9,8 @@
 (function () {
   "use strict";
 
-  var BAR_KEY = "fitplace.bodyscan.bar";
+  /* 키 이름은 constants.js/state.js 한 곳에서만 정합니다(W1). */
+  var BAR_KEY = (window.Store ? window.Store.key("BAR") : "fitplace.bodyscan.bar");
 
   function $(id) { return document.getElementById(id); }
   function el(tag, cls, html) {
@@ -50,13 +51,11 @@
 
   /* ---------- 원판 계산기 ---------- */
   function barKg() {
-    try {
-      var v = parseFloat(localStorage.getItem(BAR_KEY));
-      return v === 15 || v === 10 ? v : 20;
-    } catch (e) { return 20; }
+    var v = parseFloat(window.Store ? window.Store.get("BAR") : "20");
+    return v === 15 || v === 10 ? v : 20;
   }
   function setBarKg(v) {
-    try { localStorage.setItem(BAR_KEY, String(v)); } catch (e) { /* 무시 */ }
+    if (window.Store) window.Store.set("BAR", String(v));
   }
 
   function addPlateCard() {

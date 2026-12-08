@@ -2,10 +2,13 @@
    체형스캔 BETA — 설정 파일
    여기만 고치면 피드백 수집처·엔진 주소를 바꿀 수 있습니다.
    ============================================================ */
+/* 버전은 constants.js 한 곳에서만 정합니다(승격 스크립트가 CHANNEL 만 beta 로 바꿈). */
+var _C = window.BS_CONST || {};
 window.APP_CONFIG = {
+  versionLabel: _C.VERSION_LABEL || "v0.7.1 미리보기",
   appName: "체형스캔 BETA",
-  version: "0.7.0-beta",
-  builtAt: "2026-12-07",
+  version: _C.VERSION_FULL || "0.7.1-preview",
+  builtAt: "2026-12-08",
 
   // 마스터님께 후기를 받을 곳 (비워두면 [복사]·[카톡 공유]만 동작)
   feedback: {

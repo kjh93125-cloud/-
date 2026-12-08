@@ -9,7 +9,8 @@
 (function () {
   "use strict";
 
-  var BACKUP_AT = "fitplace.bodyscan.backup.at";
+  /* 키 이름은 state.js(KEYS)에서만 가져옵니다(W1). */
+  var BACKUP_AT = (window.Store ? window.Store.key("BACKUP_AT") : "fitplace.bodyscan.backup.at");
   var PREFIX = "fitplace.bodyscan.";
   var swState = { text: "확인 중…", ready: false };
 
@@ -33,25 +34,23 @@
   }
   function num(v) { return Number(v || 0).toLocaleString("ko-KR"); }
 
-  /* preview에서는 실제 키에 preview. 접두사가 붙어 있습니다. */
+  /* 실제 저장소 키 목록(미리보기 접두사 포함) — state.js 가 한 곳에서 계산합니다. */
   function allKeys() {
-    var out = [];
-    try {
-      for (var i = 0; i < localStorage.length; i++) {
-        var k = localStorage.key(i);
-        if (!k) continue;
-        if (k.indexOf(PREFIX) === 0 || k.indexOf("preview." + PREFIX) === 0) out.push(k);
-      }
-    } catch (e) { /* 저장소를 못 읽어도 화면은 동작 */ }
-    return out;
+    if (window.Store) return window.Store.listStored();
+    return [];
   }
 
   function bytesOf(keys) {
     var total = 0;
-    try {
-      keys.forEach(function (k) { total += (k.length + String(localStorage.getItem(k) || "").length) * 2; });
-    } catch (e) { /* 무시 */ }
+    keys.forEach(function (k) { total += (k.length + String(readRawKey(k) || "").length) * 2; });
     return total;
+  }
+
+  /* Store 에 등록된 이름이면 getRaw, 아니면(손상 보존 키 등) 직접 읽습니다. */
+  function readRawKey(fullKey) {
+    var ls;
+    try { ls = window.localStorage; } catch (e) { console.warn("[data-admin] 저장소 접근 실패", e && e.message); return ""; }
+    try { return ls.getItem(fullKey) || ""; } catch (e) { console.warn("[data-admin] 키 읽기 실패", fullKey, e && e.message); return ""; }
   }
 
   function stats() {
@@ -71,7 +70,7 @@
         });
       }
       if (window.Endurance) end = ((window.Endurance.exportData() || {}).items || []).length;
-    } catch (e) { /* 무시 */ }
+    } catch (e) { console.warn("[data-admin] 선택 기능 실패", e && e.message); }
     var keys = allKeys();
     return {
       days: days, sets: sets, exercises: Object.keys(exNames).length,
@@ -80,10 +79,14 @@
   }
 
   function lastBackup() {
-    try { return localStorage.getItem(BACKUP_AT) || ""; } catch (e) { return ""; }
+    return window.Store ? (window.Store.get("BACKUP_AT") || "") : "";
   }
+  /* 실제 백업 파일이 만들어진 뒤(app.js 의 bs:backup-saved)에만 호출됩니다. */
   function markBackup() {
-    try { localStorage.setItem(BACKUP_AT, new Date().toISOString()); } catch (e) { /* 무시 */ }
+    if (!window.Store) return false;
+    var ok = window.Store.set("BACKUP_AT", new Date().toISOString());
+    paintStats();
+    return ok;
   }
 
   /* ---------- 카드 ---------- */
@@ -214,22 +217,20 @@
   }
 
   function wipeAll() {
-    var keys = allKeys();
-    var failed = [];
-    keys.forEach(function (k) {
-      try { localStorage.removeItem(k); } catch (e) { failed.push(k); }
-    });
-    /* 남은 앱 키가 없는지 확인 */
-    var left = allKeys();
-    return { removed: keys.length - left.length, keys: keys.length, left: left, failed: failed };
+    if (window.Store) {
+      var r = window.Store.resetAll();
+      return { removed: r.removed, keys: r.keys, left: r.left, failed: [] };
+    }
+    return { removed: 0, keys: 0, left: allKeys(), failed: [] };
   }
 
   function bind() {
     if ($("btnBackup2")) {
       $("btnBackup2").addEventListener("click", function () {
-        /* 실제 백업은 기록 카드의 기존 버튼이 수행합니다(중복 구현 방지). */
+        /* 실제 백업은 기록 카드의 기존 버튼이 수행합니다(중복 구현 방지).
+           "마지막 백업" 시각은 bs:backup-saved 이벤트에서만 갱신합니다(#095). */
         var b = $("btnBackup");
-        if (b) { b.click(); markBackup(); paintStats(); }
+        if (b) b.click();
       });
     }
     if ($("btnRestore2")) {
@@ -248,9 +249,8 @@
     if ($("btnWipeBackup")) {
       $("btnWipeBackup").addEventListener("click", function () {
         var b = $("btnBackup");
-        if (b) { b.click(); markBackup(); }
+        if (b) b.click();
         if ($("wipeMsg")) $("wipeMsg").textContent = "백업 파일을 내려받았습니다. 계속하려면 [계속 — 마지막 확인]을 누르세요.";
-        paintStats();
       });
     }
     if ($("btnWipeNext")) {
@@ -294,6 +294,39 @@
   }
 
   /* ---------- 서비스워커 ---------- */
+  /* 새 버전이 설치·대기하면 상단에 [새 버전이 있어요 · 새로고침] 배너를 띄웁니다.
+     (sw.js 가 activate 때 NEW_VERSION 메시지를 보내고, updatefound 도 함께 봅니다) */
+  function showUpdateBanner() {
+    if (window.Store && window.Store.notice) {
+      window.Store.notice("새 버전이 있어요. 새로고침하면 최신 화면으로 열립니다.", {
+        kind: "update", action: "새로고침",
+        onAction: function () { location.reload(); }
+      });
+    }
+  }
+  window.SWUpdater = { show: showUpdateBanner, reload: function () { location.reload(); } };
+
+  function watchSW(reg) {
+    if (!reg) return;
+    if (reg.waiting && navigator.serviceWorker.controller) showUpdateBanner();
+    reg.addEventListener("updatefound", function () {
+      var nw = reg.installing;
+      if (!nw) return;
+      nw.addEventListener("statechange", function () {
+        if (nw.state === "installed" && navigator.serviceWorker.controller) showUpdateBanner();
+      });
+    });
+    if (navigator.serviceWorker.addEventListener) {
+      navigator.serviceWorker.addEventListener("message", function (e) {
+        if (e && e.data && e.data.type === "NEW_VERSION") showUpdateBanner();
+      });
+      navigator.serviceWorker.addEventListener("controllerchange", function () {
+        if (window.__bsHadController) showUpdateBanner();
+      });
+    }
+    window.__bsHadController = !!navigator.serviceWorker.controller;
+  }
+
   function registerSW() {
     if (!("serviceWorker" in navigator)) return;
     if (location.protocol === "file:") return;
@@ -302,7 +335,8 @@
         swState.text = "오프라인 준비됨 — 앱을 닫아도 최근 화면을 열 수 있습니다.";
         swState.ready = true;
         paintSw();
-        try { reg.update(); } catch (e) { /* 무시 */ }
+        watchSW(reg);
+        try { reg.update(); } catch (e) { console.warn("[data-admin] SW 갱신 요청 실패", e && e.message); }
       })
       .catch(function (err) {
         swState.text = "오프라인 저장을 준비하지 못했습니다. 온라인에서는 그대로 사용할 수 있습니다. (" +
@@ -355,6 +389,8 @@
     ensureCard();
     ensureMeasureNote();
     registerSW();
+    /* 실제 파일이 만들어진 뒤에만 "마지막 백업"을 기록합니다(#095). */
+    window.addEventListener("bs:backup-saved", function () { markBackup(); });
     /* 탭 이동 후 카드·안내가 사라졌으면 다시 붙입니다. */
     document.addEventListener("click", function (e) {
       if (!e.target.closest("[data-tab]")) return;
@@ -369,6 +405,7 @@
 
   window.DataAdmin = {
     refresh: function () { ensureCard(); paint(); },
+    markBackup: markBackup,
     stats: stats,
     keys: allKeys,
     wipe: wipeAll,
