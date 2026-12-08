@@ -10,6 +10,7 @@
 
   var viewer = null, mounting = null, status = "idle", lastCompare = null, lastGender = null;
   var anim = null, animMounting = null;
+  var solo = null, soloMounting = null, soloFailed = false;   // 플레이어 전용(세션당 1개)
   var lostOnce = false;   // WebGL 컨텍스트를 잃으면 다시 시도하지 않고 2D로 남깁니다
 
   /* 모듈도 앱과 같은 캐시버스팅 쿼리를 붙여 불러옵니다(?v=0.4.0 등).
@@ -128,6 +129,57 @@
     dispose: function () {
       if (anim) { try { anim.dispose(); } catch (e) { console.warn("[body3d] 선택 기능 실패", e && e.message); } anim = null; }
       animMounting = null;
+    },
+
+    /* ---- 플레이어 전용 단일 인뱅턴스 (v0.8.1) ----------------------------------
+       iOS Safari 는 WebGL 컨텍스처를 여러 개 유지하면 메모리·발열로 화면을 잃습니다.
+       플레이어 세션당 **1개만** 만들고 종목이 바뀌면 포즈만 교쳴하며,
+       종료할 때 disposeSolo() 로 즉시 해제합니다. 가이드 화면의 anim 과는 별개입니다. */
+    hasSolo: function () { return !!solo; },
+    mountSolo: function (el, pattern, opts) {
+      if (!el) return Promise.resolve(null);
+      if (solo) {
+        try {
+          solo.setPattern(pattern);
+          if (opts && opts.hit) solo.setHit(opts.hit);
+          solo.setVisible(true);
+        } catch (e) { console.warn("[body3d] 3D 포즈 교체 실패", e && e.message); }
+        if (solo.el.parentNode !== el) el.appendChild(solo.el);
+        return Promise.resolve(solo);
+      }
+      if (soloFailed) return Promise.resolve(null);
+      if (soloMounting) {
+        return soloMounting.then(function (a) {
+          if (!a) return null;
+          try {
+            a.setPattern(pattern);
+            if (opts && opts.hit) a.setHit(opts.hit);
+          } catch (e) { console.warn("[body3d] 3D 포즈 교체 실패", e && e.message); }
+          if (a.el.parentNode !== el) el.appendChild(a.el);
+          return a;
+        });
+      }
+      soloMounting = import(modUrl("anim3d.js")).then(function (mod) {
+        return mod.createAnim(el, Object.assign({}, opts || {}, { pattern: pattern }));
+      }).then(function (a) {
+        solo = a;
+        soloMounting = null;
+        return a;
+      }).catch(function (err) {
+        soloMounting = null;
+        soloFailed = true;
+        console.warn("[body3d] 3D 동작 뷰어를 열지 못해 2컷 그림으로 대체합니다", err && err.message);
+        return null;
+      });
+      return soloMounting;
+    },
+    soloFailed: function () { return soloFailed; },
+    disposeSolo: function () {
+      if (solo) {
+        try { solo.dispose(); } catch (e) { console.warn("[body3d] 3D 뷰어 정리 실패", e && e.message); }
+        solo = null;
+      }
+      soloMounting = null;
     }
   };
 })();

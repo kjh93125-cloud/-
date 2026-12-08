@@ -184,7 +184,11 @@
     resumeAt: 0,
     test: null,
     onDone: null,
-    mounted: false
+    mounted: false,
+    /* v0.8.1 — 3D 동작 뷰어(세션당 1개) */
+    fig3d: null,
+    figFailed: false,
+    figToken: 0
   };
 
   /* ------------------------------------------------------------
@@ -534,6 +538,8 @@
     P.idx = 0;
     P.state = "running";
     P.paused = false;
+    figDispose();
+    P.figFailed = false;
     P.startedAt = Date.now();
     P.lastTick = Date.now();
     P.activeMs = 0;
@@ -691,6 +697,7 @@
     if (P.timer) clearInterval(P.timer);
     P.timer = 0;
     releaseAwake();
+    figDispose();
     try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) { console.warn("[player] 음성 정지 실패", e && e.message); }
     P.log.endedAt = new Date().toISOString();
     /* 실제 경과(벽시계 − 일시정지) — 백그라운드에서 틱이 줄어도 시간이 정확합니다. */
@@ -740,6 +747,7 @@
     if (P.timer) clearInterval(P.timer);
     P.timer = 0;
     releaseAwake();
+    figDispose();
     if (store()) store().tempRemove("player");
     P.state = "idle";
     var w = $("playerWrap");
@@ -767,6 +775,93 @@
   }
 
   function dropTemp() { if (store()) store().tempRemove("player"); }
+
+  /* ------------------------------------------------------------
+     3D 동작 뷰어 · 타격 부위 — v0.8.1
+     ------------------------------------------------------------
+     · 세션당 WebGL 캔버스 1개만 만들고 재사용합니다(iOS 메모리·발열).
+       종목이 바뀌면 포즈·강조 부위만 교체하고, 플레이어가 끝나면 즉시 해제합니다.
+     · 3D를 못 쓰면 exercise-figs.js 2컷이 번갈아 나옵니다(자동 폴백).
+     · 동작 → 포즈·부위 표는 exercise-figs.js 의 HIT 한 곳에만 있습니다.
+     ------------------------------------------------------------ */
+  function figInfo(name) {
+    var F = window.ExerciseFigs;
+    if (F && F.hit) {
+      try { return F.hit(name); } catch (e) { console.warn("[player] 타격 부위 매핑 실패", e && e.message); }
+    }
+    return { pose: "squat", hit: [], label: "전신" };
+  }
+
+  /** 동작 뷰어 + 타격 부위 배지 마크업. lead 는 "다음 동작 미리보기" 같은 앞말. */
+  function figBlock(name, lead) {
+    var h = figInfo(name);
+    return '<div class="pv-figbox">' +
+      '<div class="pv-fig" id="pvFig" data-pose="' + esc(h.pose) + '" data-hit="' + esc(h.hit.join(",")) + '"></div>' +
+      '<p class="pv-hit" id="pvHit">' + (lead ? '<i class="pv-lead">' + esc(lead) + '</i>' : "") +
+      '🎯 타격 부위 <b>' + esc(h.label) + '</b></p>' +
+      '</div>';
+  }
+
+  /** 3D 대신 2컷 그림(시작↔끝)이 1.5초마다 번갈아 나옵니다. */
+  function drawFigFallback(el, h) {
+    if (!el || el.querySelector(".pv-figflow")) return;
+    var F = window.ExerciseFigs;
+    var svg = (F && F.animSvg) ? F.animSvg(h.pose) : "";
+    el.innerHTML = '<div class="pv-figflow">' + (svg || '<span class="pv-fignote">동작 그림을 불러오지 못했습니다</span>') + '</div>' +
+      (P.figFailed ? '<span class="pv-fignote">2컷 애니메이션</span>' : "");
+  }
+
+  function mountFig(h) {
+    var el = $("pvFig");
+    if (!el || !h) return;
+    el.setAttribute("data-pose", h.pose || "");
+    el.setAttribute("data-hit", (h.hit || []).join(","));
+    /* ① 이미 만든 3D가 있으면 — 포즈·부위만 교체하고 그대로 옮겨 붙입니다. */
+    if (P.fig3d) {
+      try {
+        P.fig3d.setPattern(h.pose);
+        P.fig3d.setHit(h.hit);
+        P.fig3d.setVisible(true);
+      } catch (e) { console.warn("[player] 3D 포즈 교체 실패", e && e.message); }
+      if (P.fig3d.el.parentNode !== el) el.appendChild(P.fig3d.el);
+      return;
+    }
+    /* ② 먼저 2컷을 그려 두고(즉시 보임) 3D가 준비되면 바꿔 끼웁니다. */
+    drawFigFallback(el, h);
+    if (P.figFailed || !window.Anim3D || !window.Anim3D.mountSolo) {
+      if (!window.Anim3D) P.figFailed = true;
+      return;
+    }
+    var token = ++P.figToken;
+    window.Anim3D.mountSolo(el, h.pose, {
+      hit: h.hit, accent: 0xff6b35, tone: 0x9ec7d4, tone2: 0x8bb2c1,
+      compact: true, height: 184, lowPower: true
+    }).then(function (a) {
+      if (!a) { P.figFailed = true; return; }
+      if (token !== P.figToken || P.state === "idle" || P.state === "done") return;
+      P.fig3d = a;
+      var cur = $("pvFig");
+      if (!cur) return;
+      var flow = cur.querySelector(".pv-figflow");
+      if (flow) flow.remove();
+      var note = cur.querySelector(".pv-fignote");
+      if (note) note.remove();
+      if (a.el.parentNode !== cur) cur.appendChild(a.el);
+      try { a.setPattern(h.pose); a.setHit(h.hit); } catch (e) { console.warn("[player] 3D 포즈 적용 실패", e && e.message); }
+    }, function (e) {
+      P.figFailed = true;
+      console.warn("[player] 3D 뷰어를 열지 못했습니다 — 2컷으로 대체", e && e.message);
+    });
+  }
+
+  /** 세션이 끝나면 WebGL 을 바로 반납합니다(iOS 메모리). */
+  function figDispose() {
+    P.figToken++;
+    P.fig3d = null;
+    if (window.Anim3D && window.Anim3D.disposeSolo) {
+      try { window.Anim3D.disposeSolo(); } catch (e) { console.warn("[player] 3D 정리 실패", e && e.message); }
+    }
+  }
 
   /* ------------------------------------------------------------
      화면 그리기
@@ -835,20 +930,26 @@
       target = Math.round(b.sec) + "초";
     }
     body.innerHTML =
-      '<div class="pv-ringwrap">' +
-      '  <svg viewBox="0 0 100 100" class="pv-ring" aria-hidden="true">' +
-      '    <circle cx="50" cy="50" r="45" class="pv-ring-bg"></circle>' +
-      '    <circle cx="50" cy="50" r="45" class="pv-ring-fill" id="pvRingFill"></circle>' +
-      '  </svg>' +
-      '  <div class="pv-center">' +
+      figBlock(b.name, "") +
+      '<p class="pv-cue">' + esc((b.cue && b.cue.start) || "자세가 무너지면 멈추세요") + '</p>' +
+      '<div class="pv-hud">' +
+      '  <div class="pv-ringwrap pv-ring-sm">' +
+      '    <svg viewBox="0 0 100 100" class="pv-ring" aria-hidden="true">' +
+      '      <circle cx="50" cy="50" r="45" class="pv-ring-bg"></circle>' +
+      '      <circle cx="50" cy="50" r="45" class="pv-ring-fill" id="pvRingFill"></circle>' +
+      '    </svg>' +
+      '    <div class="pv-center">' +
+      '      <div class="pv-timer num" id="pvTimer">' + fmtClock(b.sec) + '</div>' +
+      '    </div>' +
+      '  </div>' +
+      '  <div class="pv-hudinfo">' +
       '    <div class="pv-name" id="pvName">' + esc(b.name) + '</div>' +
       '    <div class="pv-target" id="pvTarget">' + esc(target) + '</div>' +
-      '    <div class="pv-timer num" id="pvTimer">' + fmtClock(b.sec) + '</div>' +
       '  </div>' +
       '</div>' +
-      '<p class="pv-cue">' + esc((b.cue && b.cue.start) || "자세가 무너지면 멈추세요") + '</p>' +
       '<div class="pv-bar"><i id="pvBar"></i></div>' +
       '<p class="pv-total-line" id="pvTotal">0:00 / ' + fmtClock(P.session.plannedSec) + '</p>';
+    mountFig(figInfo(b.name));
     var next = $("pvNext");
     if (next) next.textContent = nextName();
     var act = $("pvActions");
@@ -897,13 +998,17 @@
     if (!body) return;
     var phase = $("pvPhase");
     if (phase) phase.textContent = "휴식";
+    var nb = P.session.blocks[P.idx + 1];
+    var nextNm = nb ? nb.name : "";
     body.innerHTML =
+      figBlock(nextNm, "다음 동작 미리보기") +
       '<div class="pv-center pv-rest">' +
       '  <div class="pv-rest-k">휴식</div>' +
       '  <div class="pv-timer num" id="pvRestTimer">' + fmtClock(sec) + '</div>' +
       '  <div class="pv-rest-next">' + esc(nextName()) + '</div>' +
       '</div>' +
       '<button type="button" class="btn btn-outline pv-sm" id="pvRestSkip">휴식 끝내기 (+15초)</button>';
+    mountFig(figInfo(nextNm));
     var act = $("pvActions");
     if (act) act.innerHTML = '<button type="button" class="btn btn-primary pv-main" id="pvRestGo">바로 시작</button>' +
       '<button type="button" class="btn btn-outline pv-sm" id="pvPause">일시정지</button>' +
@@ -912,7 +1017,8 @@
     var sk = $("pvRestSkip"); if (sk) sk.onclick = function () { P.restEndsAt += 15000; };
     var pa = $("pvPause"); if (pa) pa.onclick = function () { pause(); };
     var q = $("pvQuit"); if (q) q.onclick = function () { abort(); };
-    var next = $("pvNext"); if (next) next.textContent = nextName();
+    /* 본문에도 '다음: …'이 있어 상단 줄은 비웁니다(같은 말 두 번 방지). */
+    var next = $("pvNext"); if (next) next.textContent = "";
     var t = $("pvTotal"); if (t) t.textContent = fmtClock(elapsedActive() / 1000) + " / " + fmtClock(P.session.plannedSec);
     P.restPaint = setInterval(function () {
       if (P.state !== "rest") { clearInterval(P.restPaint); return; }
@@ -938,9 +1044,12 @@
   function renderPause() {
     var body = $("pvBody");
     if (!body) return;
-    body.innerHTML = '<div class="pv-center pv-rest"><div class="pv-rest-k">일시정지</div><div class="pv-timer num" id="pvTimer">' +
+    var b = current();
+    body.innerHTML = (b ? figBlock(b.name, "") : "") +
+      '<div class="pv-center pv-rest"><div class="pv-rest-k">일시정지</div><div class="pv-timer num" id="pvTimer">' +
       fmtClock((P.prevState === "rest" ? num(P.restLeftMs, 0) : Math.max(0, P.blockLeftMs)) / 1000) +
       '</div><p class="pv-cue">자리로 돌아오면 [계속]을 누르세요.</p></div>';
+    if (b) mountFig(figInfo(b.name));
     var act = $("pvActions");
     if (act) act.innerHTML = '<button type="button" class="btn btn-primary pv-main" id="pvResume">계속</button>' +
       '<button type="button" class="ghost pv-quit" id="pvQuit">그만두기</button>';
@@ -952,6 +1061,8 @@
      화면 복귀 — 30초 이상 비웠으면 확인합니다.
      ------------------------------------------------------------ */
   document.addEventListener("visibilitychange", function () {
+    /* 화면이 가려지면 3D 렌더링을 멈춥니다(발열·배터리) — rAF 는 계속 돌지만 그리지 않습니다. */
+    if (P.fig3d) { try { P.fig3d.setVisible(document.visibilityState === "visible"); } catch (e) { console.warn("[player] 3D 일시 숨김 실패", e && e.message); } }
     if (document.visibilityState !== "visible") return;
     if (P.state === "running" || P.state === "rest") {
       var b = current();
@@ -976,6 +1087,8 @@
   function openTest() {
     mount();
     unlockAudio();
+    figDispose();
+    P.figFailed = false;
     P.kind = "test";
     P.test = { step: 0, variant: null, pushup: 0, sts: 0, plank: 0, talk: null, hr: null, aborted: [] };
     P.state = "test";
@@ -1053,10 +1166,12 @@
     var body = $("pvBody");
     if (!body) return;
     var isPush = id === "pushup";
+    var exName = isPush ? "푸시업" : "의자 앉았다 일어나기";
     var ph = $("pvPhase"); if (ph) ph.textContent = isPush ? "푸시업 60초" : "앉았다 일어나기 60초";
     P.test.endAt = Date.now() + 60000;
     P.test.count = 0;
     body.innerHTML =
+      figBlock(exName, "") +
       '<div class="pv-testcount">' +
       '  <div class="pv-timer num" id="pvTestTimer">1:00</div>' +
       '  <div class="pv-count num" id="pvCount">0</div>' +
@@ -1064,6 +1179,7 @@
       '  <button type="button" class="btn btn-primary pv-tap" id="pvTap">+1</button>' +
       '  <p class="tiny">' + (isPush ? "정확한 동작만 세세요. 자세가 2회 무너지면 종료." : "팔 사용 금지. 불완전 동작은 세지 않습니다.") + '</p>' +
       '</div>';
+    mountFig(figInfo(exName));
     var act = $("pvActions");
     if (act) act.innerHTML = '<button type="button" class="btn btn-outline pv-sm" id="pvCountEnd">종료</button>' +
       '<button type="button" class="btn btn-outline pv-sm" id="pvStop">안전 중단</button>';
@@ -1097,9 +1213,11 @@
     if (!body) return;
     var ph = $("pvPhase"); if (ph) ph.textContent = "휴식 " + sec + "초";
     P.test.endAt = Date.now() + sec * 1000;
-    body.innerHTML = '<div class="pv-center pv-rest"><div class="pv-rest-k">휴식 ' + sec + '초</div>' +
+    body.innerHTML = figBlock(nextId === "plank" ? "플랭크" : "의자 앉았다 일어나기", "다음 동작 미리보기") +
+      '<div class="pv-center pv-rest"><div class="pv-rest-k">휴식 ' + sec + '초</div>' +
       '<div class="pv-timer num" id="pvRestTimer">' + fmtClock(sec) + '</div>' +
       '<div class="pv-rest-next">다음: ' + (nextId === "plank" ? "플랭크 최대" : "앉았다 일어나기 60초") + '</div></div>';
+    mountFig(figInfo(nextId === "plank" ? "플랭크" : "의자 앉았다 일어나기"));
     var act = $("pvActions");
     if (act) act.innerHTML = '<button type="button" class="btn btn-primary pv-main" id="pvRestGo">바로 시작</button>' +
       '<button type="button" class="btn btn-outline pv-sm" id="pvStop">안전 중단</button>';
@@ -1121,11 +1239,13 @@
     P.test.plankStart = Date.now();
     P.test.plank = 0;
     body.innerHTML =
+      figBlock("플랭크", "") +
       '<div class="pv-testcount">' +
       '  <div class="pv-rest-k">유지 시간</div>' +
       '  <div class="pv-timer num" id="pvPlankTimer">0:00</div>' +
       '  <p class="pv-cue">전완·발끝. 머리–골반–발꿈치가 일직선. 자세가 무너지면 [종료].</p>' +
       '</div>';
+    mountFig(figInfo("플랭크"));
     var act = $("pvActions");
     if (act) act.innerHTML = '<button type="button" class="btn btn-primary pv-main" id="pvPlankEnd">종료</button>' +
       '<button type="button" class="btn btn-outline pv-sm" id="pvStop">안전 중단</button>';
@@ -1182,6 +1302,7 @@
 
   function testResult() {
     if (P.testTimer) { clearInterval(P.testTimer); P.testTimer = 0; }
+    figDispose();
     var t = P.test;
     var S = (window.BS && window.BS.S) || {};
     var age = S.age || 30;

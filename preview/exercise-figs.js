@@ -310,10 +310,90 @@
     return out;
   }
 
+  /* ---------- 타격 부위(자극 근육) · 3D 포즈 매핑 — v0.8.1 ----------
+     이름 하나로 「어떤 동작인가(pose)」와 「어디를 자극하나(hit)」를 함께 정합니다.
+     앱 전체(플레이어·가이드)가 이 표 **하나만** 씁니다(W1 단일 원천).
+       pose : anim3d.js POSES 키 (squat·hinge·lunge·bridge·push·pull·shoulder·
+              core·cardio·walk·swim·mobility·abduct·armcircle·jack·breathe)
+       hit  : anim3d.js 강조 그룹 (quads·hamstrings·glutes·chest·back·
+              shoulders·biceps·triceps·core·calves)
+       label: 화면에 그대로 쓰는 한국어 부위 이름 */
+  var HIT = [
+    [/자유형|배영|평영|접영|풀부이|발차기|스컬링|스트로크/, "swim", ["back", "shoulders"], "등 · 어깨"],
+    [/팔 벌려 뛰기/, "jack", ["shoulders", "calves"], "어깨 · 종아리"],
+    [/버피/, "squat", ["quads", "glutes", "chest"], "앞허벅지 · 엉덩이 · 가슴"],
+    [/마운틴|하이 니|니업|무릎 들기/, "core", ["core", "quads"], "배(코어) · 앞허벅지"],
+    [/어깨 회전|어깨 돌리기|어깨 스트레치|벽 짚고 어깨/, "armcircle", ["shoulders"], "어깨"],
+    [/클램셸|옆으로 다리|옆으로 걷기|사이드 스텝|사이드 밴드|데크 사이드|몬스터|어브덕션|얕은 곳 옆으로|한발 서기/, "abduct", ["glutes"], "옆 엉덩이(중둔근)"],
+    [/데드리프트|굿모닝|힌지|풀스루/, "hinge", ["hamstrings", "glutes", "back"], "뒷허벅지 · 엉덩이 · 등"],
+    [/힙 ?브리지|힙쓰러스트|레그컬/, "bridge", ["glutes", "hamstrings"], "엉덩이 · 뒷허벅지"],
+    [/플랭크/, "plank", ["core"], "배(코어)"],
+    [/데드버그|버드독|팔로프|크런치|레그 레이즈|트위스트|사이드 벤드|백 익스텐션|슈퍼맨|챕|챱|보드 밀며/, "core", ["core"], "배(코어)"],
+    [/런지|스플릿|스텝업|한발 뒤로/, "lunge", ["quads", "glutes"], "앞허벅지 · 엉덩이"],
+    [/스쿼트|레그프레스|월싯|레그 익스텐션|앉았다 일어나기/, "squat", ["quads", "glutes"], "앞허벅지 · 엉덩이"],
+    [/레터럴|레이즈|페이스풀|월 슬라이드|업라이트|숄더 프레스|Y 레이즈|스카퓰라|패스스루/, "shoulder", ["shoulders"], "어깨"],
+    [/프레스|푸시업|플라이|펙덱|딥스|벌리기|체스트/, "push", ["chest", "triceps"], "가슴 · 삼두"],
+    [/로우|풀업|친업|풀다운|매달리기/, "pull", ["back", "biceps"], "등 · 이두"],
+    [/제자리 걷기|물속 걷기|수중 걷기|가벼운 걷기/, "walk", ["quads", "calves"], "앞허벅지 · 종아리"],
+    [/조깅|걷기|러닝|트레드밀|사이클|계단 오르|인터벌|템포|존2|언덕|빠르게|유산소/, "cardio", ["quads", "calves", "core"], "앞허벅지 · 종아리 · 코어"],
+    [/호흡 정리|정적 스트레칭|호흡/, "breathe", ["core", "back"], "몸통 · 호흡"],
+    [/스트레치|가동성|고양이|폼롤러|90\/90|흉추|고관절|발목|회전/, "mobility", ["core", "back"], "몸통 · 등"]
+  ];
+  /* 카테고리만 있을 때(사전 항목·테스트)의 기본값 */
+  var HIT_BY_CAT = {
+    "가슴": ["push", ["chest", "triceps"], "가슴 · 삼두"],
+    "삼두": ["push", ["chest", "triceps"], "가슴 · 삼두"],
+    "등": ["pull", ["back", "biceps"], "등 · 이두"],
+    "어깨 뒤": ["pull", ["back", "biceps"], "등 · 이두"],
+    "어깨": ["shoulder", ["shoulders"], "어깨"],
+    "코어": ["core", ["core"], "배(코어)"],
+    "유산소": ["cardio", ["quads", "calves", "core"], "앞허벅지 · 종아리 · 코어"],
+    "수영": ["swim", ["back", "shoulders"], "등 · 어깨"],
+    "유연성": ["mobility", ["core", "back"], "몸통 · 등"],
+    "중둔근": ["abduct", ["glutes"], "옆 엉덩이(중둔근)"],
+    "둔근": ["bridge", ["glutes", "hamstrings"], "엉덩이 · 뒷허벅지"],
+    "햄스트링": ["hinge", ["hamstrings", "glutes", "back"], "뒷허벅지 · 엉덩이 · 등"],
+    "하체": ["squat", ["quads", "glutes"], "앞허벅지 · 엉덩이"],
+    "전신": ["hinge", ["hamstrings", "glutes", "back"], "뒷허벅지 · 엉덩이 · 등"],
+    "웜업": ["mobility", ["core", "back"], "몸통 · 등"],
+    "쿨다운": ["breathe", ["core", "back"], "몸통 · 호흡"],
+    "종목": ["mobility", ["core", "back"], "몸통 · 등"],
+    "전력": ["hinge", ["hamstrings", "glutes", "back"], "뒷허벅지 · 엉덩이 · 등"],
+    "보조": ["push", ["chest", "triceps"], "가슴 · 삼두"]
+  };
+  var HIT_DEFAULT = { pose: "squat", hit: ["quads", "glutes"], label: "앞허벅지 · 엉덩이" };
+
+  /** 이름(또는 {name,cat}) → { pose, hit, label, src }
+      src = rule(이름 규칙) | cat(카테고리) | default(둘 다 없음 — 검증에서 실패로 봅니다) */
+  function hitOf(ex) {
+    var name = typeof ex === "string" ? ex : (ex && ex.name) || "";
+    var cat = (ex && ex.cat) || "";
+    var s = name + " " + cat;
+    for (var i = 0; i < HIT.length; i++) {
+      if (HIT[i][0].test(s)) return { pose: HIT[i][1], hit: HIT[i][2].slice(), label: HIT[i][3], src: "rule" };
+    }
+    var byCat = HIT_BY_CAT[cat];
+    if (byCat) return { pose: byCat[0], hit: byCat[1].slice(), label: byCat[2], src: "cat" };
+    return { pose: HIT_DEFAULT.pose, hit: HIT_DEFAULT.hit.slice(), label: HIT_DEFAULT.label, src: "default" };
+  }
+
+  /* 한 자리에서 두 컷이 번갈아 나오는 애니메이션(3D를 못 쓸 때의 폴백). */
+  function animSvg(pattern) {
+    var p = P[pattern] || P.squat;
+    /* 한 컷만 보여 주므로 인물이 있는 왼쪽 영역만 잘라 화면 가운데에 둡니다. */
+    return '<svg viewBox="8 2 58 82" class="exfig-anim" role="img" aria-label="동작 애니메이션: 시작 자세와 끝 자세가 번갈아 나옵니다">' +
+      '<g class="exfig-cut exfig-cut-a">' + frame(p.a) + '</g>' +
+      '<g class="exfig-cut exfig-cut-b">' + frame(p.b) + '</g>' +
+      '</svg>';
+  }
+
   window.ExerciseFigs = {
     svg: svg,
     patternOf: patternOf,
     forExercise: function (ex) { return svg(patternOf(ex)); },
-    patterns: ORDER.slice()
+    hit: hitOf,
+    animSvg: animSvg,
+    patterns: ORDER.slice(),
+    hitGroups: ["quads", "hamstrings", "glutes", "chest", "back", "shoulders", "biceps", "triceps", "core", "calves"]
   };
 })();

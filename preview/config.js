@@ -6,9 +6,9 @@
 var _C = window.BS_CONST || {};
 window.APP_CONFIG = {
   preview: true,          // preview/ 검증용 — 운영 루트와 저장소 분리
-  versionLabel: _C.VERSION_LABEL || "v0.7.1 미리보기",
+  versionLabel: _C.VERSION_LABEL || "v0.8.1 미리보기",
   appName: "체형스캔 BETA",
-  version: _C.VERSION_FULL || "0.7.1-preview",
+  version: _C.VERSION_FULL || "0.8.1-preview",
   builtAt: "2026-12-08",
 
   // 마스터님께 후기를 받을 곳 (비워두면 [복사]·[카톡 공유]만 동작)
