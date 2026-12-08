@@ -91,12 +91,18 @@ def write(p, s):
     with open(p, "w", encoding="utf-8") as f:
         f.write(s)
 
-# index.html: preview 전용 코드 제거
+# 승격 채널 표기: preview 목록의 버전 문자열을 운영 표기(beta)로 바꿔 씁니다.
+PRE_FULL = m["version"]                    # 예: 0.7.1-preview
+BETA_FULL = m["version_number"] + "-beta"  # 예: 0.7.1-beta
+
+# index.html: preview 전용 코드 제거 + 자산 버전 쿼리를 운영 표기로
 idx = read(os.path.join(pre, "index.html"))
 idx = re.sub(r"<!--@v040:qaerr-->.*?</script>\s*", "", idx, flags=re.S)
 idx = re.sub(r'<script src="(?:scope|preview-ui)\.js[^"]*"></script>\s*', "", idx)
 if "scope.js" in idx or "preview-ui.js" in idx:
     sys.exit("index.html 정리 실패 — preview 스크립트가 남아 있습니다")
+if PRE_FULL != BETA_FULL:
+    idx = idx.replace("?v=" + PRE_FULL, "?v=" + BETA_FULL)
 write(os.path.join(root, "index.html"), idx)
 
 # config.js: preview 전용 설정만 제거(버전은 constants.js 가 정본)
@@ -111,9 +117,10 @@ if 'var CHANNEL = "preview";' not in con:
 con = con.replace('var CHANNEL = "preview";', 'var CHANNEL = "beta";')
 write(os.path.join(root, "constants.js"), con)
 
-# sw.js: preview 전용 자산 줄 제거
+# sw.js: preview 전용 자산 줄 제거 + 캐시 버전을 운영 표기로(캐시 이름이 채널별로 갈리게)
 sw = read(os.path.join(pre, "sw.js"))
 sw = "\n".join(l for l in sw.split("\n") if "// preview-only" not in l)
+sw = sw.replace('var VERSION = "%s";' % PRE_FULL, 'var VERSION = "%s";' % BETA_FULL)
 write(os.path.join(root, "sw.js"), sw)
 
 # 나머지 코드·스타일·자산 (목록 자동)
@@ -142,6 +149,8 @@ for token in ("scope.js", "preview-ui.js", "PREVIEW 검증용", "__QA_ERRORS__")
         bad.append("index.html 에 남음: " + token)
 if 'var CHANNEL = "beta";' not in con:
     bad.append("constants.js 채널이 beta 가 아님")
+if ("?v=" + m["version"]) in idx:
+    bad.append("index.html 자산 버전 쿼리에 preview 표기가 남음")
 if "preview: true" in cfg:
     bad.append("config.js 에 preview 설정이 남음")
 for f in m["copy"]:
@@ -153,6 +162,8 @@ for f in m["loaded_js"]:
     if f not in idx:
         bad.append("index.html 에 " + f + " 스크립트 없음")
 sw = open(os.path.join(root, "sw.js"), encoding="utf-8").read()
+if ('var VERSION = "%s";' % (m["version_number"] + "-beta")) not in sw:
+    bad.append("sw.js 캐시 버전이 운영 표기가 아님")
 for f in m["preview_only"]:
     if ('"./' + f + '"') in sw:
         bad.append("sw.js ASSETS 에 preview 전용 파일이 남음: " + f)
