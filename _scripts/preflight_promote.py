@@ -59,7 +59,7 @@ def main():
             errors.append("preview 산출물 누락: " + f)
 
     # 2. 문법
-    for f in ["app.js", "plates.js", "endurance.js", "body3d-api.js", "body3d.js", "anim3d.js",
+    for f in ["app.js", "avatar.js", "plates.js", "endurance.js", "body3d-api.js", "body3d.js", "anim3d.js",
               "feature-ui.js", "charts.js", "data-admin.js", "sw.js",
               "v060.js", "livecam.js", "scope.js", "preview-ui.js",
               "splits.js", "weights.js", "log.js", "analysis.js", "feedback.js"]:
@@ -135,6 +135,28 @@ def main():
     da = read(os.path.join(PRE, "data-admin.js")) if os.path.exists(os.path.join(PRE, "data-admin.js")) else ""
     if 'serviceWorker.register("sw.js"' not in da:
         errors.append("data-admin.js 가 sw.js 를 등록하지 않습니다.")
+
+    # 8. 수동 보정 파라미터 계약 — mergeParams 가 쓰는 이름을 2D(avatar.js)·3D(body3d.js)가 같이 읽는가
+    #    v0.7.0 결함: mergeParams 는 chestF 를 쓰고 avatar.js 는 chestMul 을 읽어 2D만 보정을 놓쳤습니다.
+    #    슬라이더·DOM 존재만 보던 QA 가 통과시킨 자리이므로 승격 전에 이름을 기계적으로 대조합니다.
+    v060 = read(os.path.join(PRE, "v060.js"))
+    av = read(os.path.join(PRE, "avatar.js"))
+    b3 = read(os.path.join(PRE, "body3d.js"))
+    mm = re.search(r"function mergeParams\(p\) \{(.*?)\n  \}", v060, re.S)
+    if not mm:
+        errors.append("v060.js 에서 mergeParams 를 찾지 못했습니다(보정 배율 계약 확인 불가).")
+    else:
+        written = set(re.findall(r"p\.([A-Za-z_]\w*)\s*=", mm.group(1)))
+        CORE = {"shoulderFrac", "waistFrac", "hipFrac", "legRatio", "cva", "bmi", "muscle"}
+        av_reads = set(re.findall(r"p\.([A-Za-z_]\w*)", av)) - CORE
+        for k in sorted(written):
+            if "p." + k not in av:
+                errors.append("2D 아바타가 읽지 않는 보정 키(2D 미반영): " + k)
+            if "p." + k not in b3:
+                errors.append("3D 마네킹이 읽지 않는 보정 키: " + k)
+        for k in sorted(av_reads - written):
+            warnings.append("2D가 읽는 옛 이름(mergeParams 는 쓰지 않음): " + k)
+        print("  보정 키 %d개를 2D·3D가 함께 읽음: %s" % (len(written), ", ".join(sorted(written)) or "없음"))
 
     print("\n[승격 전 점검]")
     if warnings:

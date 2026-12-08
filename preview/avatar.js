@@ -38,10 +38,13 @@
     var wa = p.waistFrac * 50;
     var hip = p.hipFrac * 50;
     var neck = Math.max(1.5, sh * 0.19);
-    /*@v060*/ var chest = sh * 0.93 * (p.chestMul || 1);
-    /*@v060*/ var thighTop = Math.max(2.9, hip * 0.82) * (p.thighMul || 1);   // 허벅지 윗폭 — 골반 반폭의 82%
+    /*@v060:alias 수동 보정 배율 — 3D(body3d.js)와 같은 이름(chestF·thighF·calfF)을 읽습니다.
+       옛 이름(*Mul)도 계속 인식합니다: 예전 저장본·구버전 모듈과 섞여도 그림이 틀어지지 않게. */
+    function mul(f, legacy) { var v = Number(f); if (!(v > 0)) v = Number(legacy); return v > 0 ? v : 1; }
+    var chest = sh * 0.93 * mul(p.chestF, p.chestMul);
+    var thighTop = Math.max(2.9, hip * 0.82) * mul(p.thighF, p.thighMul);   // 허벅지 윗폭 — 골반 반폭의 82%
     var kneeW = Math.max(2.2, thighTop * 0.66);
-    /*@v060*/ var calfW = kneeW * 1.15 * (p.calfMul || 1);   // 종아리 근육 — 무릎보다 볼록
+    var calfW = kneeW * 1.15 * mul(p.calfF, p.calfMul);   // 종아리 근육 — 무릎보다 볼록
     var ankleW = Math.max(1.7, thighTop * 0.44);
 
     var y = { neck: 11.4, sh: 15.6, chest: 22.6, waist: 32.4, hip: 40.8, crotch: 47.8, knee: 70, ankle: 93.6, sole: 95.9 };
@@ -222,12 +225,17 @@
   function lerp(a, b, t) { return a + (b - a) * t; }
 
   function mix(from, to, t) {
+    function m(a, b) { var x = Number(a), y = Number(b); return lerp(x > 0 ? x : 1, y > 0 ? y : 1, t); }
     return {
       shoulderFrac: lerp(from.shoulderFrac, to.shoulderFrac, t),
       waistFrac: lerp(from.waistFrac, to.waistFrac, t),
       hipFrac: lerp(from.hipFrac, to.hipFrac, t),
       legRatio: lerp(from.legRatio || 0.5, to.legRatio || 0.5, t),
-      cva: lerp(from.cva || 48, to.cva || 48, t)
+      cva: lerp(from.cva || 48, to.cva || 48, t),
+      /*@v060:mix 수동 보정 배율도 보간합니다 — morph 중에 가슴·허벅지·종아리가 1.0으로 돌아가지 않게. */
+      chestF: m(from.chestF, to.chestF),
+      thighF: m(from.thighF, to.thighF),
+      calfF: m(from.calfF, to.calfF)
     };
   }
 

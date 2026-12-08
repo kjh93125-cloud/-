@@ -11,7 +11,7 @@ v0.6.0 패치 적용기 — preview/ 를 v0.6.0-preview 로 올립니다.
   config.js   : 0.6.0-preview · v0.6.0 미리보기
   sw.js       : 캐시 bodyscan-0.6.0 · 새 모듈 3종 추가
   app.js      : 스캔 결과 훅 · 기구 필터 훅 · 보정값 병합 · 백업/복원 · window.BS 훅
-  avatar.js   : 가슴·허벅지·종아리 배율 반영
+  avatar.js   : 가슴·허벅지·종아리 배율 반영(3D와 같은 이름 chestF·thighF·calfF — v0.7.0-fix)
   body3d.js   : 수동 보정 모프 + 700ms 이징(시점 전환 부드럽게)
   data-admin.js: 스캔 건수 통계 한 칸
 """
@@ -217,24 +217,69 @@ def patch_app(js):
 
 
 def patch_avatar(js):
-    if "@v060" in js:
+    js = avatar_alias(js)
+    js = avatar_mix(js)
+    return js
+
+
+AVATAR_HELPER = ("    /*@v060:alias 수동 보정 배율 — 3D(body3d.js)와 같은 이름(chestF·thighF·calfF)을 읽습니다.\n"
+                 "       옛 이름(*Mul)도 계속 인식합니다: 예전 저장본·구버전 모듈과 섞여도 그림이 틀어지지 않게. */\n"
+                 "    function mul(f, legacy) { var v = Number(f); if (!(v > 0)) v = Number(legacy); return v > 0 ? v : 1; }\n")
+
+AVATAR_BODY = [
+    (r"[ \t]*(?:/\*@v060\*/\s*)?var chest = sh \* 0\.93[^;]*;[ \t]*(?://[^\n]*)?",
+     "    var chest = sh * 0.93 * mul(p.chestF, p.chestMul);"),
+    (r"[ \t]*(?:/\*@v060\*/\s*)?var thighTop = Math\.max\(2\.9, hip \* 0\.82\)[^;]*;[ \t]*(?://[^\n]*)?",
+     "    var thighTop = Math.max(2.9, hip * 0.82) * mul(p.thighF, p.thighMul);   // 허벅지 윗폭 — 골반 반폭의 82%"),
+    (r"[ \t]*(?:/\*@v060\*/\s*)?var calfW = kneeW \* 1\.15[^;]*;[ \t]*(?://[^\n]*)?",
+     "    var calfW = kneeW * 1.15 * mul(p.calfF, p.calfMul);   // 종아리 근육 — 무릎보다 볼록"),
+]
+
+
+def avatar_alias(js):
+    """2D 아바타가 3D와 같은 보정 이름(chestF·thighF·calfF)을 읽게 합니다.
+
+    v0.6.0 패치는 2D에만 있던 이름(*Mul)을 그대로 썼고, mergeParams 는 3D 이름(*F)을 썼습니다.
+    그래서 2D 그림만 가슴·허벅지·종아리 보정을 놓쳤습니다(v0.7.0 발견).
+    운영 루트에서 다시 빌드해도 같은 결함이 돌아오지 않도록 이 변환을 빌드 단계에 둡니다.
+    """
+    if "@v060:alias" in js:
+        return js
+    for pat, rep in AVATAR_BODY:
+        if not re.search(pat, js):
+            ERRORS.append("앵커 없음: avatar/alias(" + rep[4:24] + ")")
+            continue
+        js = re.sub(pat, rep.replace("\\", "\\\\"), js, count=1)
+    js = sub_once(js, "    var chest = sh * 0.93 * mul(p.chestF", AVATAR_HELPER + "    var chest = sh * 0.93 * mul(p.chestF", "avatar/alias-helper")
+    return js
+
+
+def avatar_mix(js):
+    """morph 보간(mix)에서도 보정 배율이 1.0으로 돌아가지 않게 합니다."""
+    if "@v060:mix" in js:
         return js
     js = sub_once(
         js,
-        "    var chest = sh * 0.93;",
-        "    /*@v060*/ var chest = sh * 0.93 * (p.chestMul || 1);",
-        "avatar/chest")
-    js = sub_once(
+        """      legRatio: lerp(from.legRatio || 0.5, to.legRatio || 0.5, t),
+      cva: lerp(from.cva || 48, to.cva || 48, t)
+    };""",
+        """      legRatio: lerp(from.legRatio || 0.5, to.legRatio || 0.5, t),
+      cva: lerp(from.cva || 48, to.cva || 48, t),
+      /*@v060:mix 수동 보정 배율도 보간합니다 — morph 중에 가슴·허벅지·종아리가 1.0으로 돌아가지 않게. */
+      chestF: m(from.chestF, to.chestF),
+      thighF: m(from.thighF, to.thighF),
+      calfF: m(from.calfF, to.calfF)
+    };""",
+        "avatar/mix")
+    # 위에서 쓰는 m() 은 mix 첫 줄에서 정의합니다.
+    return sub_once(
         js,
-        "    var thighTop = Math.max(2.9, hip * 0.82);   // 허벅지 윗폭 — 골반 반폭의 82%",
-        "    /*@v060*/ var thighTop = Math.max(2.9, hip * 0.82) * (p.thighMul || 1);   // 허벅지 윗폭 — 골반 반폭의 82%",
-        "avatar/thigh")
-    js = sub_once(
-        js,
-        "    var calfW = kneeW * 1.15;                    // 종아리 근육 — 무릎보다 볼록",
-        "    /*@v060*/ var calfW = kneeW * 1.15 * (p.calfMul || 1);   // 종아리 근육 — 무릎보다 볼록",
-        "avatar/calf")
-    return js
+        """  function mix(from, to, t) {
+    return {""",
+        """  function mix(from, to, t) {
+    function m(a, b) { var x = Number(a), y = Number(b); return lerp(x > 0 ? x : 1, y > 0 ? y : 1, t); }
+    return {""",
+        "avatar/mix-helper")
 
 
 def patch_body3d(js):

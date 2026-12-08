@@ -128,7 +128,10 @@
     if (!silent) rerenderBody();
   }
 
-  /* renderBA가 now/goal에 실어 보내는 배율 — 2D·3D가 같은 값을 씁니다. */
+  /* renderBA가 now/goal에 실어 보내는 배율 — 2D·3D가 같은 값을 씁니다.
+     이름은 body3d.js(3D)와 맞춘 chestF·thighF·calfF 한 가지입니다.
+     v0.7.0까지 avatar.js(2D)가 다른 이름(chestMul…)을 읽어 2D만 보정을 놓쳤으므로,
+     숫자 하나에 이름 하나만 쓰는 규칙을 지키고 _scripts/preflight_promote.py 가 대조합니다. */
   function mergeParams(p) {
     if (!p) return p;
     p.chestF = 1 + pctOf("chest") / 100;
