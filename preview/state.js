@@ -251,6 +251,11 @@
    */
   function notice(text, opts) {
     opts = opts || {};
+    if (!document.body) {
+      /* 아직 body 가 없으면 그려진 뒤로 미룹니다(경계 안에서 경계가 깨지지 않게). */
+      document.addEventListener("DOMContentLoaded", function () { notice(text, opts); }, { once: true });
+      return null;
+    }
     var el = getNoticeEl();
     if (!el) {
       el = document.createElement("div");
