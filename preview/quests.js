@@ -342,8 +342,61 @@
      1~5분은 마이크로(핵심 2동작 중심), 6~15분은 초단축(체온+동적 2분 · 핵심 1~2종목 · 쿨다운 1분). */
   function clampInt(v, a, b) { return Math.max(a, Math.min(b, Math.round(v))); }
 
-  function allocPlan(minutes) {
+  /* v0.8.0 — 목적별 3단계(웜업 → 본운동 → 쿨다운) 시간 배분.
+     표(15/25/40/60)는 20261208_v080_트레이너코칭_풀코스플레이어_조사.md §4-3 값을 그대로 쓰고,
+     표에 없는 분은 같은 비율로 계산합니다. 합계는 항상 입력 분과 정확히 같습니다. */
+  var TRACK_TABLE = {
+    fatloss: {
+      15: { warm: 3, main: 10, strength: 5, cardio: 5, cool: 2 },
+      25: { warm: 4, main: 18, strength: 10, cardio: 8, cool: 3 },
+      40: { warm: 6, main: 30, strength: 16, cardio: 14, cool: 4 },
+      60: { warm: 8, main: 47, strength: 26, cardio: 21, cool: 5 }
+    },
+    hypertrophy: {
+      15: { warm: 3, main: 10, strength: 10, cardio: 0, cool: 2 },
+      25: { warm: 4, main: 18, strength: 18, cardio: 0, cool: 3 },
+      40: { warm: 6, main: 30, strength: 30, cardio: 0, cool: 4 },
+      60: { warm: 8, main: 47, strength: 47, cardio: 0, cool: 5 }
+    },
+    run: {
+      15: { warm: 4, main: 9, strength: 0, cardio: 9, cool: 2 },
+      25: { warm: 5, main: 15, strength: 0, cardio: 15, cool: 5 },
+      40: { warm: 7, main: 28, strength: 0, cardio: 28, cool: 5 },
+      60: { warm: 8, main: 45, strength: 0, cardio: 45, cool: 7 }
+    },
+    tabata: {
+      15: { warm: 4, main: 9, strength: 0, cardio: 9, cool: 2 },
+      25: { warm: 5, main: 17, strength: 0, cardio: 17, cool: 3 },
+      40: { warm: 6, main: 30, strength: 0, cardio: 30, cool: 4 },
+      60: { warm: 7, main: 48, strength: 0, cardio: 48, cool: 5 }
+    }
+  };
+  var TRACK_KEYS = ["fatloss", "hypertrophy", "run", "tabata"];
+
+  function trackPlan(m, track) {
+    var t = TRACK_TABLE[track] || TRACK_TABLE.hypertrophy;
+    var row = t[m];
+    if (!row) {
+      var warm = clampInt(m * 0.15, 3, 8);
+      var cool = clampInt(m * 0.10, 2, 5);
+      if (track === "run") { warm = clampInt(m * 0.18, 4, 8); cool = clampInt(m * 0.12, 2, 7); }
+      if (track === "tabata") { warm = clampInt(m * 0.14, 4, 7); cool = clampInt(m * 0.10, 2, 5); }
+      var main = Math.max(1, m - warm - cool);
+      var cardio = (track === "hypertrophy") ? 0 : Math.round(main * (track === "fatloss" ? 0.45 : 1));
+      row = { warm: warm, main: main, strength: main - cardio, cardio: cardio, cool: cool };
+    }
+    return {
+      target: m, track: track,
+      warm: row.warm, mob: 0, warmSet: 0,
+      main: row.main, strength: row.strength, cardio: row.cardio, cool: row.cool,
+      total: row.warm + row.main + row.cool,
+      short: m <= 15, micro: false
+    };
+  }
+
+  function allocPlan(minutes, track) {
     var m = clampInt(minutes, 1, 90);
+    if (track && TRACK_KEYS.indexOf(track) >= 0) return trackPlan(m, track);
     if (m <= 5) {
       var warmM = (m === 2 || m === 3) ? 1 : 0;
       var mobM = (m === 4 || m === 5) ? 1 : 0;
@@ -898,9 +951,30 @@
     };
   }
 
+  /** v0.8.0 플레이어용 — 분할·회복일과 무관하게 '선택한 방식'의 동작 목록을 만듭니다.
+      (휴식일 축소 루틴이 아니라, 사용자가 오늘 고른 세션을 주행해야 하기 때문입니다.) */
+  function playerPlan(state, opts) {
+    opts = opts || {};
+    state = state || {};
+    var env = opts.env || (state.envs && state.envs[0]) || "home";
+    var level = opts.level || state.level || "novice";
+    var sports = state.sports && state.sports.length ? state.sports.slice() : [];
+    var candidate = opts.candidate || { priority: ["thigh", "chest", "lat", "glute", "waist", "core"] };
+    var s = buildSession([env], level, candidate, sports, state.sessionMin || opts.minutes || 25, {
+      condition: "ok",
+      gender: state.gender || "male",
+      weight: state.weight || 72,
+      loads: state.loads || {}
+    });
+    return { groups: s.groups, env: s.env, mainItems: s.mainItems, warmGroup: s.warmGroup };
+  }
+
   window.Quests = {
     build: build,
+    playerPlan: playerPlan,
     plan: allocPlan,
+    planTracks: TRACK_KEYS,
+    trackPlan: trackPlan,
     planLabel: planLabel,
     planBreak: planBreak,
     roadmap: roadmap,

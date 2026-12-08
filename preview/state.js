@@ -33,7 +33,11 @@
     PAINHOLD: "fitplace.bodyscan.painhold.v1",
     MUSCLE: "fitplace.bodyscan.body3d.muscle",
     RESTORED: "fitplace.bodyscan.restored",
-    BACKUP_AT: "fitplace.bodyscan.backup.at"
+    BACKUP_AT: "fitplace.bodyscan.backup.at",
+    QUICK: "fitplace.bodyscan.quick.v1",
+    PLAYER: "fitplace.bodyscan.player.v1",
+    BASELINE: "fitplace.bodyscan.baseline.v1",
+    UI: "fitplace.bodyscan.ui.v1"
   };
 
   /**
@@ -223,6 +227,51 @@
         if (s && isNaN(new Date(s).getTime())) throw new Error("date_expected");
         return s;
       }
+    },
+    /* v0.8.0 — 30초 온보딩 결과(방식·시간·수준·출생연도). 프로필 저장 전에 쓰는 임시 정본입니다. */
+    QUICK: {
+      kind: "json", def: null, version: 1,
+      validate: function (v) {
+        var o = objOrThrow(v);
+        o.minutes = num(o.minutes, 25);
+        if (o.birthYear != null) {
+          var y = num(o.birthYear, 0);
+          o.birthYear = y > 1900 && y < 2100 ? Math.round(y) : null;
+        }
+        return o;
+      }
+    },
+    /* v0.8.0 — 가이드 주행 세션 기록. XP·연속·카드는 저장하지 않고 여기서 파생합니다(W1-3). */
+    PLAYER: {
+      kind: "json", def: null, version: 1,
+      validate: function (v) {
+        var o = objOrThrow(v);
+        if (!Array.isArray(o.sessions)) o.sessions = [];
+        o.sessions = o.sessions.filter(function (s) { return isObj(s) && s.date; });
+        if (!Array.isArray(o.protected)) o.protected = [];
+        if (!isObj(o.cards)) o.cards = { week: "", used: 0 };
+        return o;
+      }
+    },
+    /* v0.8.0 — 기초체력 검사 이력(4주 비교). */
+    BASELINE: {
+      kind: "json", def: null, version: 1,
+      validate: function (v) {
+        var o = objOrThrow(v);
+        if (!Array.isArray(o.tests)) o.tests = [];
+        o.tests = o.tests.filter(function (t) { return isObj(t) && t.at; });
+        return o;
+      }
+    },
+    /* v0.8.0 — 화면 설정(데이터 모드·튜토리얼 노출). */
+    UI: {
+      kind: "json", def: null, version: 1,
+      validate: function (v) {
+        var o = objOrThrow(v);
+        if (!isObj(o.seenTutorial)) o.seenTutorial = {};
+        o.dataMode = !!o.dataMode;
+        return o;
+      }
     }
   };
 
@@ -326,6 +375,44 @@
     var ls = store();
     if (!ls) return false;
     try { ls.removeItem(baseKey); return true; } catch (e) { console.warn("[store] 삭제 실패", baseKey, e && e.message); return false; }
+  }
+
+  /* ------------------------------------------------------------
+     세션 임시 저장(sessionStorage) — 주행 중 새로고침 복구 전용.
+     영속 기록이 아니므로 KEYS 에 넣지 않고, 저장소 접근도 이 파일 안에서만 합니다.
+     ------------------------------------------------------------ */
+  /** @returns {Storage|null} */
+  function sessionStore() {
+    try { return window.sessionStorage; } catch (e) { console.warn("[store] sessionStorage 접근 불가", e && e.message); return null; }
+  }
+
+  var TMP_BASE = "fitplace.bodyscan.";
+  var TMP_PREFIX = TMP_BASE + "tmp.";
+
+  /** @param {string} name @returns {*} */
+  function tempGet(name) {
+    var ss = sessionStore();
+    if (!ss) return null;
+    try {
+      var raw = ss.getItem(TMP_PREFIX + name);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) { console.warn("[store] 임시값 읽기 실패", name, e && e.message); return null; }
+  }
+
+  /** @param {string} name @param {*} value */
+  function tempSet(name, value) {
+    var ss = sessionStore();
+    if (!ss) return false;
+    try { ss.setItem(TMP_PREFIX + name, JSON.stringify(value)); return true; }
+    catch (e) { console.warn("[store] 임시값 쓰기 실패", name, e && e.name); return false; }
+  }
+
+  /** @param {string} name */
+  function tempRemove(name) {
+    var ss = sessionStore();
+    if (!ss) return false;
+    try { ss.removeItem(TMP_PREFIX + name); return true; }
+    catch (e) { console.warn("[store] 임시값 삭제 실패", name, e && e.message); return false; }
   }
 
   /**
@@ -648,6 +735,9 @@
     decode: decode,
     notice: notice,
     hideNotice: hideNotice,
+    tempGet: tempGet,
+    tempSet: tempSet,
+    tempRemove: tempRemove,
     installErrorBoundary: installErrorBoundary,
     on: function (evt, fn) { (listeners[evt] = listeners[evt] || []).push(fn); },
     lastFail: function () { return lastFail; }

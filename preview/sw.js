@@ -12,7 +12,7 @@
 /*@v060*/ /*@v070*/
 /* 캐시 버전 — _scripts/gen_manifests.py 가 constants.js 의 앱 버전에서 만듭니다(손으로 고치지 마세요). */
 /*@gen:version*/
-var VERSION = "0.7.1-preview";
+var VERSION = "0.8.0-preview";
 /*@gen:version:end*/
 var CACHE = "bodyscan-" + VERSION;
 /* 파일 목록 — _scripts/gen_manifests.py 가 preview/ 실제 파일에서 생성합니다. */
@@ -27,6 +27,7 @@ var ASSETS = [
   "./v060.css",
   "./v070.css",
   "./v071.css",
+  "./v080.css",
   "./scope.js",  // preview-only
   "./constants.js",
   "./state.js",
@@ -54,6 +55,9 @@ var ASSETS = [
   "./data-admin.js",
   "./livecam.js",
   "./v060.js",
+  "./baseline.js",
+  "./player.js",
+  "./v080.js",
   "./assets/body-mesh.bin",
   "./assets/licenses/react-body-shape-MIT.txt",
   "./icon.svg",

@@ -1,13 +1,13 @@
 // @ts-check
 /* ============================================================
-   체형스캔 공용 상수 — v0.7.1 (단일 원천 · W1/W2)
+   체형스캔 공용 상수 — v0.8.0 (단일 원천 · W1/W2)
    ------------------------------------------------------------
    이 파일 하나만 고치면 앱 버전·저장 키 이름·보정 파라미터 이름이
    모든 모듈에 같이 반영됩니다. 숫자나 이름을 다른 파일에 다시 적지 마세요.
 
    · VERSION      앱 버전(운영 승격 시에도 그대로 쓰는 값)
    · CHANNEL      "preview" | "beta" — 승격 스크립트가 beta 로 바꿉니다
-   · KEYS         localStorage 키 17개(이름 → 실제 키)
+   · KEYS         localStorage 키 21개(이름 → 실제 키)
    · PARAMS       2D(avatar.js)·3D(body3d.js)·보정(v060.js)이 함께 쓰는 이름
    ============================================================ */
 (function () {
@@ -36,7 +36,7 @@
    */
 
   /** 앱 버전 — 이 값 하나만 고칩니다. */
-  var VERSION = "0.7.1";
+  var VERSION = "0.8.0";
   /** 배포 채널 — preview 폴더는 preview, 운영 승격본은 beta. */
   var CHANNEL = "preview";
 
@@ -58,7 +58,12 @@
     PAINHOLD: "fitplace.bodyscan.painhold.v1",
     MUSCLE: "fitplace.bodyscan.body3d.muscle",
     RESTORED: "fitplace.bodyscan.restored",
-    BACKUP_AT: "fitplace.bodyscan.backup.at"
+    BACKUP_AT: "fitplace.bodyscan.backup.at",
+    /* v0.8.0 — 30초 온보딩 · 주행 기록 · 기초체력 측정 · 화면 설정 */
+    QUICK: "fitplace.bodyscan.quick.v1",
+    PLAYER: "fitplace.bodyscan.player.v1",
+    BASELINE: "fitplace.bodyscan.baseline.v1",
+    UI: "fitplace.bodyscan.ui.v1"
   };
 
   /** @type {TunePart[]} 수동 보정 6부위 — 화면·저장·3D가 같은 목록을 씁니다. */

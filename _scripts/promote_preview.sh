@@ -34,7 +34,8 @@ for a in "$@"; do
 done
 
 echo "══════════════════════════════════════════════"
-echo " v0.7.1 운영 승격 (preview → root)"
+VER="$(python3 -c "import json;print(json.load(open('_scripts/manifests.json'))['version'])")"
+echo " v${VER} 운영 승격 (preview → root)"
 echo "══════════════════════════════════════════════"
 
 python3 _scripts/preflight_promote.py

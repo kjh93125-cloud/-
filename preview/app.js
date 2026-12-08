@@ -200,6 +200,7 @@
     goTab(tab || (S.onbEdit ? "body" : "today"));
     S.onbEdit = false;
     /*@v060:enter*/ if (window.V060 && window.V060.onEnterMain) { try { window.V060.onEnterMain(); } catch (e) { console.warn("[app] 선택 기능 실패", e && e.message); } }
+    /*@v080:enter*/ if (window.V080 && window.V080.onEnterMain) { try { window.V080.onEnterMain(); } catch (e) { console.warn("[app] v0.8 진입 훅 실패", e && e.message); } }
     try { window.scrollTo({ top: 0, behavior: "auto" }); } catch (e) { window.scrollTo(0, 0); }
   }
 
@@ -213,7 +214,7 @@
       b.setAttribute("aria-selected", on ? "true" : "false");
     });
     try { window.scrollTo({ top: 0, behavior: "auto" }); } catch (e) { window.scrollTo(0, 0); }
-    if (name === "today") { renderToday(); updateRecordUI(); }
+    if (name === "today") { renderToday(); updateRecordUI(); if (window.V080) { try { window.V080.onToday(); } catch (e) { console.warn("[app] 선택 기능 실패", e && e.message); } } }
     if (name === "quest") { renderTitles(); renderRank(); }
     if (name === "body") {
       renderBA(); renderBodyStats(); renderTimeline(false);
@@ -242,6 +243,7 @@
       scheduleMode: S.scheduleMode, equalSplit: !!S.equalSplit, shapeId: S.shapeId,
       split: S.splitChoice || "auto",
       goalId: S.goal ? S.goal.id : null,
+      age: S.age || null,
       metrics: S.scan ? S.scan.metrics : null, scanMode: S.scan ? S.scan.mode : "skip",
       reliability: S.scan ? S.scan.reliability : "자기 기록"
     });
@@ -256,6 +258,7 @@
   function applySaved(o) {
     if (!o || !o.goalId) return false;
     S.gender = o.gender || "male"; S.height = o.height || 175; S.weight = o.weight || 72;
+    S.age = o.age || null;
     S.selfState = o.selfState || "normal";
     S.sports = (o.sports || []).slice(); S.sportsOrder = S.sports.slice();
     S.sportMain = o.sportMain && S.sports.indexOf(o.sportMain) >= 0 ? o.sportMain : (S.sports[0] || "none");
@@ -919,12 +922,21 @@
     } catch (e) { console.warn("[app] 선택 기능 실패", e && e.message); }
   }
 
+  /* 휴식 종료를 화면으로도 알립니다(iOS 진동 대체 — W4). */
+  function flashRestEnd() {
+    var b = $("restBar");
+    if (!b) return;
+    b.classList.add("rest-end");
+    setTimeout(function () { b.classList.remove("rest-end"); }, 900);
+  }
+
   function endRest() {
     clearInterval(rest.timer);
     rest.timer = null;
     stopRest(true);
     beep(2);
-    try { if (navigator.vibrate) navigator.vibrate([120, 80, 120]); } catch (e) { console.warn("[app] 선택 기능 실패", e && e.message); }
+    /*@v080:novibrate iOS 는 navigator.vibrate 를 구현하지 않아 호출하지 않습니다 — 비프·화면 플래시로 대신합니다. */
+    flashRestEnd();
     toast("휴식 끝 — 다음 세트 시작!");
   }
 
@@ -4012,6 +4024,7 @@
   /*@v060:api*/
   window.BS = {
     S: S, toast: toast, goOnb: goOnb, goTab: goTab, startRest: startRest,
+    enterMain: enterMain,
     renderBA: renderBA, renderTimeline: renderTimeline, renderBodyStats: renderBodyStats,
     renderQuests: renderQuests, renderToday: renderToday, renderStep5: renderStep5, renderCustom: renderCustom,
     saveOnboarding: saveOnboarding, profile: profile, bmi: bmi, paramsAt: paramsAt,
@@ -4114,7 +4127,9 @@
       try { restored = applySaved(saved); } catch (e) { restored = false; }
     }
     if (restored) enterMain("today");
-    else { $("onbCancel").hidden = true; goOnb(1); }
+    else if (window.V080 && window.V080.showQuick && window.V080.showQuick()) {
+      /*@v080:quick 30초 온보딩 — 저장된 프로필이 없을 때 장문 온보딩 대신 3입력 화면 */
+    } else { $("onbCancel").hidden = true; goOnb(1); }
   }
 
   function resetAll() {

@@ -13,12 +13,13 @@
 <link rel="apple-touch-icon" href="icon.svg">
 <link rel="manifest" href="manifest.webmanifest">
 <!--@v040:qaerr--><script>window.__QA_ERRORS__=[];(function(){var push=function(m){try{window.__QA_ERRORS__.push(String(m))}catch(e){}};window.addEventListener("error",function(e){push((e.message||"error")+" @"+(e.filename||"")+":"+(e.lineno||0))});window.addEventListener("unhandledrejection",function(e){push("promise: "+((e.reason&&e.reason.message)||e.reason))});var ce=console.error;console.error=function(){push("console: "+Array.prototype.join.call(arguments," "));ce.apply(console,arguments)};})();</script>
-<link rel="stylesheet" href="styles.css?v=0.7.1-preview">
-<!--@v040:link--><link rel="stylesheet" href="v040.css?v=0.7.1-preview">
-<!--@v050:link--><link rel="stylesheet" href="v050.css?v=0.7.1-preview">
-<!--@v060:link--><link rel="stylesheet" href="v060.css?v=0.7.1-preview">
-<!--@v070:link--><link rel="stylesheet" href="v070.css?v=0.7.1-preview">
-<link rel="stylesheet" href="v071.css?v=0.7.1-preview">
+<link rel="stylesheet" href="styles.css?v=0.8.0-preview">
+<!--@v040:link--><link rel="stylesheet" href="v040.css?v=0.8.0-preview">
+<!--@v050:link--><link rel="stylesheet" href="v050.css?v=0.8.0-preview">
+<!--@v060:link--><link rel="stylesheet" href="v060.css?v=0.8.0-preview">
+<!--@v070:link--><link rel="stylesheet" href="v070.css?v=0.8.0-preview">
+<link rel="stylesheet" href="v071.css?v=0.8.0-preview">
+<link rel="stylesheet" href="v080.css?v=0.8.0-preview">
 </head>
 <body>
 <div class="app" id="appShell">
@@ -36,6 +37,68 @@
   <div class="progress" aria-hidden="true"><i id="progressFill"></i></div>
 
   <main id="main">
+
+    <!-- ============================================================
+         v0.8.0 30초 온보딩 — 방식·시간·수준 + 출생연도 → 즉시 주행
+         ============================================================ -->
+    <div id="quickStart" class="quick-start" hidden>
+      <div class="qs-wrap">
+        <p class="eyebrow">30초 설정</p>
+        <h1 class="h1">오늘은 어떻게 할까요?</h1>
+        <p class="lead">세 가지만 고르면 바로 시작할 수 있어요. 나머지는 나중에 바꿔도 됩니다.</p>
+
+        <div class="qs-group">
+          <p class="qs-k">방식</p>
+          <div class="chips" id="qsMode" role="group" aria-label="운동 방식">
+            <button type="button" class="chip" data-mode="gym" aria-pressed="false">헬스장 기구</button>
+            <button type="button" class="chip active" data-mode="home" aria-pressed="true">집 맨몸</button>
+            <button type="button" class="chip" data-mode="tabata" aria-pressed="false">타바타(HIIT)</button>
+            <button type="button" class="chip" data-mode="run" aria-pressed="false">러닝</button>
+            <button type="button" class="chip soon" data-mode="swim" aria-disabled="true" aria-pressed="false">수영 <span class="v8-soon">정식 오픈 준비 중</span></button>
+            <button type="button" class="chip soon" data-mode="golf" aria-disabled="true" aria-pressed="false">골프·라켓 <span class="v8-soon">정식 오픈 준비 중</span></button>
+          </div>
+        </div>
+
+        <div class="qs-group">
+          <p class="qs-k">시간</p>
+          <div class="chips" id="qsMin" role="group" aria-label="오늘 가능한 시간">
+            <button type="button" class="chip" data-min="15" aria-pressed="false">15분</button>
+            <button type="button" class="chip active" data-min="25" aria-pressed="true">25분</button>
+            <button type="button" class="chip" data-min="40" aria-pressed="false">40분</button>
+            <button type="button" class="chip" data-min="60" aria-pressed="false">60분</button>
+          </div>
+        </div>
+
+        <div class="qs-group">
+          <p class="qs-k">수준</p>
+          <div class="chips" id="qsLevel" role="group" aria-label="운동 수준">
+            <button type="button" class="chip" data-level="starter" aria-pressed="false">처음</button>
+            <button type="button" class="chip active" data-level="novice" aria-pressed="true">가끔</button>
+            <button type="button" class="chip" data-level="inter" aria-pressed="false">꾸준히</button>
+          </div>
+        </div>
+
+        <div class="qs-group qs-line">
+          <label class="qs-field">출생연도
+            <input type="number" id="qsBirth" inputmode="numeric" min="1930" max="2015" placeholder="예: 1993" aria-label="출생연도">
+          </label>
+          <label class="qs-field" id="qsWeightRow" hidden>체중(kg)
+            <input type="number" id="qsWeight" inputmode="decimal" min="30" max="200" step="0.5" value="70" aria-label="체중(kg)">
+          </label>
+        </div>
+        <div class="qs-group">
+          <p class="qs-k">성별 <span class="tiny">연령 규준 표에만 씁니다</span></p>
+          <div class="chips" id="qsGender" role="group" aria-label="성별">
+            <button type="button" class="chip active" data-gender="male" aria-pressed="true">남</button>
+            <button type="button" class="chip" data-gender="female" aria-pressed="false">여</button>
+          </div>
+        </div>
+
+        <button type="button" class="btn btn-primary qs-go" id="qsStart">오늘 운동 시작  →</button>
+        <button type="button" class="btn btn-outline qs-detail" id="qsDetail">자세히 설정 · 체형 촬영·연구 동의</button>
+        <p class="tiny qs-note">설정은 나중에 바꿀 수 있어요 · 체형 촬영은 첫 완주 뒤에 해도 됩니다.</p>
+      </div>
+    </div>
 
     <!-- ============================================================
          온보딩 (최초 1회) — 1 정보/스케줄 → 2 촬영·지금 체형 → 3 목표
@@ -454,6 +517,8 @@
         <p class="eyebrow">오늘 운동</p>
         <h1 class="h1" id="todayTitle"><span id="goalName">목표</span> 방향 · 오늘</h1>
         <p class="hint" id="modeNote" style="margin:-2px 0 12px"></p>
+
+        <div id="v080Today" hidden></div>
 
         <div class="card split-card" id="splitCardToday" hidden>
           <div class="row between" style="align-items:flex-start;gap:8px">
@@ -952,34 +1017,37 @@
 </div>
 
 <!--@v040:scripts-->
-<script src="scope.js?v=0.7.1-preview"></script>
-<script src="constants.js?v=0.7.1-preview"></script>
-<script src="state.js?v=0.7.1-preview"></script>
-<script src="plates.js?v=0.7.1-preview"></script>
-<script src="endurance.js?v=0.7.1-preview"></script>
-<script src="body3d-api.js?v=0.7.1-preview"></script>
-<script src="preview-ui.js?v=0.7.1-preview"></script>
-<script src="config.js?v=0.7.1-preview"></script>
-<script src="exercises.js?v=0.7.1-preview"></script>
-<script src="exercise-figs.js?v=0.7.1-preview"></script>
-<script src="analysis.js?v=0.7.1-preview"></script>
-<script src="recommend.js?v=0.7.1-preview"></script>
-<script src="multisport.js?v=0.7.1-preview"></script>
-<script src="avatar.js?v=0.7.1-preview"></script>
-<script src="weights.js?v=0.7.1-preview"></script>
-<script src="log.js?v=0.7.1-preview"></script>
-<script src="progression.js?v=0.7.1-preview"></script>
-<script src="splits.js?v=0.7.1-preview"></script>
-<script src="quests.js?v=0.7.1-preview"></script>
-<script src="progress.js?v=0.7.1-preview"></script>
-<script src="feedback.js?v=0.7.1-preview"></script>
-<script src="app.js?v=0.7.1-preview"></script>
+<script src="scope.js?v=0.8.0-preview"></script>
+<script src="constants.js?v=0.8.0-preview"></script>
+<script src="state.js?v=0.8.0-preview"></script>
+<script src="plates.js?v=0.8.0-preview"></script>
+<script src="endurance.js?v=0.8.0-preview"></script>
+<script src="body3d-api.js?v=0.8.0-preview"></script>
+<script src="preview-ui.js?v=0.8.0-preview"></script>
+<script src="config.js?v=0.8.0-preview"></script>
+<script src="exercises.js?v=0.8.0-preview"></script>
+<script src="exercise-figs.js?v=0.8.0-preview"></script>
+<script src="analysis.js?v=0.8.0-preview"></script>
+<script src="recommend.js?v=0.8.0-preview"></script>
+<script src="multisport.js?v=0.8.0-preview"></script>
+<script src="avatar.js?v=0.8.0-preview"></script>
+<script src="weights.js?v=0.8.0-preview"></script>
+<script src="log.js?v=0.8.0-preview"></script>
+<script src="progression.js?v=0.8.0-preview"></script>
+<script src="splits.js?v=0.8.0-preview"></script>
+<script src="quests.js?v=0.8.0-preview"></script>
+<script src="progress.js?v=0.8.0-preview"></script>
+<script src="feedback.js?v=0.8.0-preview"></script>
+<script src="app.js?v=0.8.0-preview"></script>
 <!--@v050:scripts-->
-<script src="feature-ui.js?v=0.7.1-preview"></script>
-<script src="charts.js?v=0.7.1-preview"></script>
-<script src="data-admin.js?v=0.7.1-preview"></script>
+<script src="feature-ui.js?v=0.8.0-preview"></script>
+<script src="charts.js?v=0.8.0-preview"></script>
+<script src="data-admin.js?v=0.8.0-preview"></script>
 <!--@v060:scripts-->
-<script src="livecam.js?v=0.7.1-preview"></script>
-<script src="v060.js?v=0.7.1-preview"></script>
+<script src="livecam.js?v=0.8.0-preview"></script>
+<script src="v060.js?v=0.8.0-preview"></script>
+<script src="baseline.js?v=0.8.0-preview"></script>
+<script src="player.js?v=0.8.0-preview"></script>
+<script src="v080.js?v=0.8.0-preview"></script>
 </body>
 </html>

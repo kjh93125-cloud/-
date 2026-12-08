@@ -1,6 +1,6 @@
 {
-  "version": "0.7.1-preview",
-  "version_number": "0.7.1",
+  "version": "0.8.0-preview",
+  "version_number": "0.8.0",
   "channel": "preview",
   "loaded_css": [
     "styles.css",
@@ -8,7 +8,8 @@
     "v050.css",
     "v060.css",
     "v070.css",
-    "v071.css"
+    "v071.css",
+    "v080.css"
   ],
   "loaded_js": [
     "scope.js",
@@ -37,7 +38,10 @@
     "charts.js",
     "data-admin.js",
     "livecam.js",
-    "v060.js"
+    "v060.js",
+    "baseline.js",
+    "player.js",
+    "v080.js"
   ],
   "assets": [
     "./",
@@ -49,6 +53,7 @@
     "./v060.css",
     "./v070.css",
     "./v071.css",
+    "./v080.css",
     "./scope.js",
     "./constants.js",
     "./state.js",
@@ -76,6 +81,9 @@
     "./data-admin.js",
     "./livecam.js",
     "./v060.js",
+    "./baseline.js",
+    "./player.js",
+    "./v080.js",
     "./assets/body-mesh.bin",
     "./assets/licenses/react-body-shape-MIT.txt",
     "./icon.svg",
@@ -95,6 +103,7 @@
     "assets/licenses/MakeHuman-CC0-1.0.md",
     "assets/licenses/react-body-shape-MIT.txt",
     "avatar.js",
+    "baseline.js",
     "body3d-api.js",
     "body3d.js",
     "charts.js",
@@ -111,6 +120,7 @@
     "manifest.webmanifest",
     "multisport.js",
     "plates.js",
+    "player.js",
     "progress.js",
     "progression.js",
     "quests.js",
@@ -125,6 +135,8 @@
     "v060.js",
     "v070.css",
     "v071.css",
+    "v080.css",
+    "v080.js",
     "vendor/three.module.js",
     "weights.js"
   ],
@@ -133,6 +145,7 @@
     "anim3d.js",
     "app.js",
     "avatar.js",
+    "baseline.js",
     "body3d-api.js",
     "body3d.js",
     "charts.js",
@@ -148,6 +161,7 @@
     "log.js",
     "multisport.js",
     "plates.js",
+    "player.js",
     "preview-ui.js",
     "progress.js",
     "progression.js",
@@ -158,6 +172,7 @@
     "state.js",
     "sw.js",
     "v060.js",
+    "v080.js",
     "weights.js"
   ],
   "generated_by": "_scripts/gen_manifests.py"
