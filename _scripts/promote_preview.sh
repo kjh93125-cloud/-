@@ -105,9 +105,10 @@ if PRE_FULL != BETA_FULL:
     idx = idx.replace("?v=" + PRE_FULL, "?v=" + BETA_FULL)
 write(os.path.join(root, "index.html"), idx)
 
-# config.js: preview 전용 설정만 제거(버전은 constants.js 가 정본)
+# config.js: preview 전용 설정만 제거(버전은 constants.js 가 정본) + 버전 fallback 표기도 채널에 맞춤
 cfg = read(os.path.join(pre, "config.js"))
 cfg = re.sub(r"\n\s*preview: true,.*", "", cfg)
+cfg = cfg.replace('"%s"' % PRE_FULL, '"%s"' % BETA_FULL)
 write(os.path.join(root, "config.js"), cfg)
 
 # constants.js: 채널만 beta 로
@@ -153,6 +154,8 @@ if ("?v=" + m["version"]) in idx:
     bad.append("index.html 자산 버전 쿼리에 preview 표기가 남음")
 if "preview: true" in cfg:
     bad.append("config.js 에 preview 설정이 남음")
+if m["version"] in cfg:
+    bad.append("config.js 에 preview 표기(버전 fallback)가 남음")
 for f in m["copy"]:
     if not os.path.exists(os.path.join(root, f)):
         bad.append("누락: " + f)
