@@ -185,11 +185,7 @@
   function previewQuick() {
     QS.birthYear = num($("qsBirth") && $("qsBirth").value, QS.birthYear) || null;
     QS.weight = num($("qsWeight") && $("qsWeight").value, 70);
-    if (!QS.birthYear) {
-      if (window.BS && window.BS.toast) window.BS.toast("출생연도를 넣어 주세요 — 연령 규준에만 씁니다.");
-      var by = $("qsBirth"); if (by) by.focus();
-      return;
-    }
+    /* 출생연도는 '첫 운동'을 막지 않습니다 — 연령 규준이 필요한 기초체력 검사 때 한 번 묻습니다. */
     var track = trackOf(QS.mode);
     var sess = window.Player.buildWorkout(track, QS.minutes, { level: QS.level, mode: QS.mode });
     var sum = window.Player.summaryOf(sess);
@@ -873,6 +869,18 @@
     useRecoveryCard: useRecoveryCard,
     setDataMode: setDataMode,
     hideTutorial: hideTutorial,
+    setAge: function (y) {
+      var age = window.Baseline.ageFromBirthYear(y);
+      if (!age) return null;
+      var S = kick();
+      S.age = age;
+      var q = quick() || {};
+      q.birthYear = num(y, null);
+      if (store()) store().set("QUICK", q);
+      if (window.BS && window.BS.saveOnboarding) window.BS.saveOnboarding();
+      return age;
+    },
+    age: function () { return num(kick().age, null); },
     baseline: baselineData,
     TUT: TUT
   };

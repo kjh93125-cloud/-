@@ -991,6 +991,8 @@
     var ph = $("pvPhase"); if (ph) ph.textContent = "기초체력 검사 · 약 6분";
     var tot = $("pvTotal"); if (tot) tot.textContent = "";
     var nx = $("pvNext"); if (nx) nx.textContent = "푸시업 → 앉았다 일어나기 → 플랭크 → 대화 강도";
+    var S = (window.BS && window.BS.S) || {};
+    var needAge = !(Number(S.age) > 0);
     body.innerHTML =
       '<div class="pv-testintro">' +
       '  <h2>기초체력 검사</h2>' +
@@ -1001,12 +1003,25 @@
       '    <li><b>플랭크</b> — 자세가 무너지면 종료(최대 180초).</li>' +
       '    <li><b>대화 강도 1탭</b> — 심폐는 규준 대신 시작 강도를 정합니다.</li>' +
       '  </ul>' +
+      (needAge ? '  <label class="pv-hr pv-birth">출생연도(연령 규준에만 씁니다) <input type="number" id="pvTestBirth" inputmode="numeric" min="1930" max="2015" placeholder="예: 1993"></label>' : '') +
       '  <p class="pv-warnline">가슴 통증·어지럼·심한 숨참이 있으면 즉시 [중단]하세요. 이 앱은 의료기기가 아닙니다.</p>' +
       '</div>';
     var act = $("pvActions");
     if (act) act.innerHTML = '<button type="button" class="btn btn-primary pv-main" id="pvTestStart">검사 시작</button>' +
       '<button type="button" class="ghost pv-quit" id="pvQuit">닫기</button>';
-    var s = $("pvTestStart"); if (s) s.onclick = function () { testVariant(); };
+    var s = $("pvTestStart"); if (s) s.onclick = function () {
+      var bi = $("pvTestBirth");
+      if (bi) {
+        var y = Number(bi.value);
+        var age = window.V080 && window.V080.setAge ? window.V080.setAge(y) : null;
+        if (!age) {
+          if (window.BS && window.BS.toast) window.BS.toast("출생연도를 넣어 주세요 — 연령 규준에만 씁니다.");
+          bi.focus();
+          return;
+        }
+      }
+      testVariant();
+    };
     var q = $("pvQuit"); if (q) q.onclick = function () { quit(); };
   }
 
