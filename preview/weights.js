@@ -8,7 +8,8 @@
 (function () {
   "use strict";
 
-  var KEY = "fitplace.bodyscan.loads.v1";
+  /* 키 이름은 constants.js/state.js 한 곳에서만 정합니다(W1). */
+  var KEY = (window.Store ? window.Store.key("LOADS") : "fitplace.bodyscan.loads.v1");
 
   var MIN = { barbell: 10, dumbbell: 2, machine: 5 };
   var MAX = { barbell: 200, dumbbell: 60, machine: 250 };
@@ -287,11 +288,12 @@
 
   /* ---------- 저장(localStorage) ---------- */
   function loadAll() {
-    try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { return {}; }
+    var d = window.Store ? window.Store.get("LOADS") : null;
+    return (d && typeof d === "object") ? d : {};
   }
 
   function saveAll(map) {
-    try { localStorage.setItem(KEY, JSON.stringify(map || {})); } catch (e) { /* 저장 못 해도 화면은 동작 */ }
+    return window.Store ? window.Store.set("LOADS", map || {}) : false;
   }
 
   function setOverride(name, kg) {

@@ -148,7 +148,7 @@
     ta.style.top = "-1000px";
     document.body.appendChild(ta);
     ta.select();
-    try { document.execCommand("copy"); } catch (e) { /* ignore */ }
+    try { document.execCommand("copy"); } catch (e) { console.warn("[feedback] 선택 기능 실패", e && e.message); }
     document.body.removeChild(ta);
   }
 
@@ -250,11 +250,16 @@
     return Promise.resolve({ ok: false });
   }
 
-  /* 전송 항목 미리보기(프로필·체형·운동 기록 부분만) */
+  /* 전송 항목 미리보기 — 동의했을 때만 함께 가는 줄만 보여 줍니다.
+     (후기 글·앱 버전 줄은 동의와 무관하게 항상 가므로 뺍니다) */
   function metaText(s) {
     var full = buildText(s).split("\n");
     var core = buildText(s, { core: true }).split("\n");
-    return full.filter(function (l) { return core.indexOf(l) < 0; }).join("\n");
+    return full.filter(function (l) {
+      if (!l) return false;
+      if (l.indexOf("· 앱 버전") === 0) return false;
+      return core.indexOf(l) < 0;
+    }).join("\n");
   }
 
   window.Feedback = {

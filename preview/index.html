@@ -13,11 +13,12 @@
 <link rel="apple-touch-icon" href="icon.svg">
 <link rel="manifest" href="manifest.webmanifest">
 <!--@v040:qaerr--><script>window.__QA_ERRORS__=[];(function(){var push=function(m){try{window.__QA_ERRORS__.push(String(m))}catch(e){}};window.addEventListener("error",function(e){push((e.message||"error")+" @"+(e.filename||"")+":"+(e.lineno||0))});window.addEventListener("unhandledrejection",function(e){push("promise: "+((e.reason&&e.reason.message)||e.reason))});var ce=console.error;console.error=function(){push("console: "+Array.prototype.join.call(arguments," "));ce.apply(console,arguments)};})();</script>
-<link rel="stylesheet" href="styles.css?v=0.7.0">
-<!--@v040:link--><link rel="stylesheet" href="v040.css?v=0.7.0">
-<!--@v050:link--><link rel="stylesheet" href="v050.css?v=0.7.0">
-<!--@v060:link--><link rel="stylesheet" href="v060.css?v=0.7.0">
-<!--@v070:link--><link rel="stylesheet" href="v070.css?v=0.7.0">
+<link rel="stylesheet" href="styles.css?v=0.7.1-preview">
+<!--@v040:link--><link rel="stylesheet" href="v040.css?v=0.7.1-preview">
+<!--@v050:link--><link rel="stylesheet" href="v050.css?v=0.7.1-preview">
+<!--@v060:link--><link rel="stylesheet" href="v060.css?v=0.7.1-preview">
+<!--@v070:link--><link rel="stylesheet" href="v070.css?v=0.7.1-preview">
+<link rel="stylesheet" href="v071.css?v=0.7.1-preview">
 </head>
 <body>
 <div class="app" id="appShell">
@@ -860,10 +861,10 @@
         <!--@v070:consent-->
         <div class="card" id="fbConsentCard">
           <h3 class="card-title" style="margin:0 0 6px">[바로 보내기] 전송 항목</h3>
-          <p class="small" style="margin:0 0 8px">[바로 보내기]는 마스터님 후기함(<b>Google Forms · Google LLC(미국) 수탁</b>)으로 보냅니다. 아래에 동의하지 않으면 <b>후기 글만</b> 전송되고 키·체중·체형 비율·운동 기록은 보내지 않습니다.</p>
+          <p class="small" style="margin:0 0 8px">[바로 보내기]는 마스터님 후기함(<b>Google Forms · Google LLC(미국) 수탁</b>)으로 아래 <b>7개 항목</b>을 보냅니다 — 만족도 · 좋았던 점 · 불편했던 점 · 쓸 의향 · 이름(선택) · 연락처(선택) · 리포트 전문. 아래에 동의하지 않으면 리포트 전문에는 <b>후기 글만</b> 담기고, 성별·키·체중·체형 비율·주종목·운동 기록 요약은 보내지 않습니다.</p>
           <label class="fb-consent" for="fbMetaConsent">
             <input type="checkbox" id="fbMetaConsent">
-            <span>키·체중·체형 비율·운동 기록 요약도 함께 보내는 데 동의합니다. (선택 · 기본 해제)</span>
+            <span>프로필(성별·키·체중·주종목·주 횟수·레벨·환경)·체형 비율·추천/목표·운동 기록 요약도 함께 보내는 데 동의합니다. (선택 · 기본 해제)</span>
           </label>
           <details class="fb-meta">
             <summary>함께 보내는 항목 보기</summary>
@@ -951,32 +952,34 @@
 </div>
 
 <!--@v040:scripts-->
-<script src="scope.js?v=0.7.0"></script>
-<script src="plates.js?v=0.7.0"></script>
-<script src="endurance.js?v=0.7.0"></script>
-<script src="body3d-api.js?v=0.7.0"></script>
-<script src="preview-ui.js?v=0.7.0"></script>
-<script src="config.js?v=0.7.0"></script>
-<script src="exercises.js?v=0.7.0"></script>
-<script src="exercise-figs.js?v=0.7.0"></script>
-<script src="analysis.js?v=0.7.0"></script>
-<script src="recommend.js?v=0.7.0"></script>
-<script src="multisport.js?v=0.7.0"></script>
-<script src="avatar.js?v=0.7.0"></script>
-<script src="weights.js?v=0.7.0"></script>
-<script src="log.js?v=0.7.0"></script>
-<script src="progression.js?v=0.7.0"></script>
-<script src="splits.js?v=0.7.0"></script>
-<script src="quests.js?v=0.7.0"></script>
-<script src="progress.js?v=0.7.0"></script>
-<script src="feedback.js?v=0.7.0"></script>
-<script src="app.js?v=0.7.0"></script>
+<script src="scope.js?v=0.7.1-preview"></script>
+<script src="constants.js?v=0.7.1-preview"></script>
+<script src="state.js?v=0.7.1-preview"></script>
+<script src="plates.js?v=0.7.1-preview"></script>
+<script src="endurance.js?v=0.7.1-preview"></script>
+<script src="body3d-api.js?v=0.7.1-preview"></script>
+<script src="preview-ui.js?v=0.7.1-preview"></script>
+<script src="config.js?v=0.7.1-preview"></script>
+<script src="exercises.js?v=0.7.1-preview"></script>
+<script src="exercise-figs.js?v=0.7.1-preview"></script>
+<script src="analysis.js?v=0.7.1-preview"></script>
+<script src="recommend.js?v=0.7.1-preview"></script>
+<script src="multisport.js?v=0.7.1-preview"></script>
+<script src="avatar.js?v=0.7.1-preview"></script>
+<script src="weights.js?v=0.7.1-preview"></script>
+<script src="log.js?v=0.7.1-preview"></script>
+<script src="progression.js?v=0.7.1-preview"></script>
+<script src="splits.js?v=0.7.1-preview"></script>
+<script src="quests.js?v=0.7.1-preview"></script>
+<script src="progress.js?v=0.7.1-preview"></script>
+<script src="feedback.js?v=0.7.1-preview"></script>
+<script src="app.js?v=0.7.1-preview"></script>
 <!--@v050:scripts-->
-<script src="feature-ui.js?v=0.7.0"></script>
-<script src="charts.js?v=0.7.0"></script>
-<script src="data-admin.js?v=0.7.0"></script>
+<script src="feature-ui.js?v=0.7.1-preview"></script>
+<script src="charts.js?v=0.7.1-preview"></script>
+<script src="data-admin.js?v=0.7.1-preview"></script>
 <!--@v060:scripts-->
-<script src="livecam.js?v=0.7.0"></script>
-<script src="v060.js?v=0.7.0"></script>
+<script src="livecam.js?v=0.7.1-preview"></script>
+<script src="v060.js?v=0.7.1-preview"></script>
 </body>
 </html>

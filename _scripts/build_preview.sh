@@ -33,12 +33,20 @@ if [ ! -s preview/assets/body-mesh.bin ]; then
 fi
 echo "▸ 3D 메시: $(du -h preview/assets/body-mesh.bin | cut -f1)"
 
-echo "▸ JS 문법 검사"
-python3 _scripts/check_js.py \
-  preview/scope.js preview/plates.js preview/endurance.js \
-  preview/body3d.js preview/anim3d.js preview/body3d-api.js preview/preview-ui.js \
-  preview/feature-ui.js preview/charts.js preview/data-admin.js preview/sw.js \
-  preview/v060.js preview/livecam.js preview/app.js \
-  preview/weights.js preview/splits.js preview/log.js preview/analysis.js preview/feedback.js
+# 목록은 손으로 적지 않습니다 — gen_manifests.py 가 preview/ 실제 파일에서 만들고,
+# 그 목록(manifests.json)으로 문법 검사·SW ASSETS·승격 복사 목록을 맞춥니다(W2).
+echo "▸ 목록 생성 (sw.js ASSETS · ?v= · manifests.json)"
+python3 _scripts/gen_manifests.py
+
+echo "▸ JS 문법 검사 (목록 자동)"
+python3 - <<'PY2'
+import json, subprocess, sys
+m = json.load(open("_scripts/manifests.json", encoding="utf-8"))
+files = ["preview/" + f for f in m["syntax_check"]]
+sys.exit(subprocess.call([sys.executable, "_scripts/check_js.py"] + files))
+PY2
+
+echo "▸ 목록 드리프트 점검"
+python3 _scripts/gen_manifests.py --check
 
 echo "▸ 완료 — 배포: preview/ 폴더를 그대로 커밋·푸시하면 https://kjh93125-cloud.github.io/-/preview/ 에 반영됩니다."

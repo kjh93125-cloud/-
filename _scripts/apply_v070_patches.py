@@ -1399,7 +1399,21 @@ def patch_app(js):
     return js
 
 
+
+def _preview_version():
+    """preview/constants.js 의 앱 버전 — 이미 새 버전이면 구 패치를 덮어쓰지 않기 위한 가드."""
+    p = os.path.join(ROOT, "preview", "constants.js")
+    if not os.path.exists(p):
+        return (0,)
+    with open(p, encoding="utf-8") as f:
+        m = re.search(r'var\s+VERSION\s*=\s*"([0-9.]+)"', f.read())
+    return tuple(int(x) for x in m.group(1).split(".")) if m else (0,)
+
 def main():
+    # v0.7.1 부터는 preview/ 가 정본입니다 — 구 버전 패치를 다시 덮어쓰지 않습니다.
+    if _preview_version() >= (0, 7, 1):
+        print("· preview/ 는 이미 v%s — 이 패치는 구 버전용이라 건너뜁니다." % ".".join(str(x) for x in _preview_version()))
+        return 0
     for f in NEW_FILES:
         if not os.path.exists(os.path.join(PRE, f)):
             ERRORS.append("preview/ 에 새 파일이 없습니다: " + f)

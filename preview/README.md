@@ -1,10 +1,26 @@
-# PREVIEW — v0.7.0 검증용 화면
+# PREVIEW — v0.7.1 검증용 화면
 
-운영 앱(루트 `/`, `v0.3.0-beta`)은 그대로 두고, **새 버전을 먼저 여기서 시험**합니다.
+운영 앱(루트 `/`)은 그대로 두고, **새 버전을 먼저 여기서 시험**합니다.
 
 - 주소: `https://kjh93125-cloud.github.io/-/preview/`
-- 버전: `0.7.0-preview` · 캐시버스팅 `?v=0.7.0`
+- 버전: `0.7.1-preview` · 캐시버스팅 `?v=0.7.1-preview` (둘 다 `constants.js` 한 곳에서 생성)
 - 오프라인: `sw.js` 서비스워커가 `/preview/` 범위로 등록됩니다.
+
+## v0.7.1 구조 안정화 (W1~W5 장치를 코드로)
+
+| 장치 | 무엇을 바꿨나 | 파일 |
+|---|---|---|
+| **W1 단일 상태** | 흩어져 있던 **키 17개·직접 `localStorage.setItem` 쓰기 9개 모듈 13곳**을 `state.js` Store 하나로 통합. 읽기는 항상 `parse → migrate → validate`, 실패하면 원본을 `<키>.corrupt.<ISO>`로 보존하고 기본값으로 열며 배너 1회. 백업/복원은 `KEYS` 순회 → 프로필 누락(#094) 원천 차단, 복원은 전부 성공 또는 전부 롤백 | `state.js`(신규), `progress.js`·`log.js`·`weights.js`·`endurance.js`·`v060.js`·`app.js`·`data-admin.js`·`feature-ui.js`·`body3d-api.js` |
+| **상수 단일화** | 버전·저장 키·보정 파라미터 이름(`chestF`·`thighF`·`calfF`, 비율 6부위)을 `constants.js` 한 곳에 정의. `config.js`·`v060.js`·`sw.js`가 여기서 파생 | `constants.js`(신규), `config.js`, `v060.js` |
+| **W2 빌드 단일원천** | `_scripts/gen_manifests.py`가 preview 실제 파일과 `index.html` 로드 목록을 스캔해 **sw.js `ASSETS`·`?v=`·승격 복사 목록·문법검사 목록**을 생성. `--check`가 드리프트면 exit 1 → preflight가 승격을 막음 | `_scripts/gen_manifests.py`(신규), `manifests.json`, `build_preview.sh`, `promote_preview.sh`, `preflight_promote.py` |
+| **W5 무음 실패 차단** | `window error`·`unhandledrejection` 전역 경계(같은 오류 1회, "기록은 그대로" + 새로고침), 저장 실패 시 상단 배지 + [다시 시도], 빈 `catch` **0건**(실패 지점은 1줄 경고), `markBackup`은 **실제 파일 생성 뒤**에만 기록(#095) | `state.js`, `app.js`, `data-admin.js` |
+| **iOS 메모리** | 영상 프레임을 한 장씩 처리하고 원본 관절 좌표(`lm`)·캔버스·Blob URL을 **즉시 해제**(기존엔 120초 뒤 해제). 사진 경로도 장당 해제 | `analysis.js` |
+| **WebGL 손실** | `webglcontextlost` 리스너 — 컨텍스트를 잃으면 렌더 루프를 멈추고 **2D 아바타로 자동 대체**, 크래시·빈 화면 없음 | `body3d.js`, `body3d-api.js` |
+| **새 버전 배너** | `sw.js`가 activate 때 `NEW_VERSION`을 알리고, 화면은 `[새 버전이 있어요 · 새로고침]` 배너를 띄움 | `sw.js`, `data-admin.js` |
+| **후기 문구 대조** | 후기 탭 안내를 실제 Google Form **7개 항목**(만족도·좋았던 점·불편했던 점·쓸 의향·이름·연락처·리포트 전문)과 1:1로 맞추고, 동의 시 함께 가는 항목 미리보기에서 앱 버전 줄 제거 | `index.html`, `feedback.js` |
+
+검증: `_qa/e2e_journeys_v070.py`(148) · `_qa/qa_v060.py`(118) · `_qa/qa_v071_structure.py`(65) — 로컬·라이브 모두 PASS.
+
 
 ## 안전장치
 

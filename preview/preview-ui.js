@@ -8,7 +8,7 @@
 (function () {
   "use strict";
 
-  var ONB_KEY = "fitplace.bodyscan.onboard.v2";
+  var ONB_KEY = window.Store ? window.Store.key("ONBOARD") : "fitplace.bodyscan.onboard.v2";
 
   function $(id) { return document.getElementById(id); }
   function el(tag, cls, html) {
@@ -35,7 +35,7 @@
         var k = localStorage.key(i);
         if (k && k.indexOf("preview.") !== 0) out.push(k);
       }
-    } catch (e) { /* 무시 */ }
+    } catch (e) { console.warn("[preview] 선택 기능 실패", e && e.message); }
     return out;
   }
 
@@ -53,14 +53,8 @@
     att.parentNode.insertBefore(note, att);
     $("btnPrevWipe").addEventListener("click", function () {
       if (!confirm("preview 화면에서 만든 기록만 지웁니다. 운영 앱 기록은 그대로 남습니다. 계속할까요?")) return;
-      try {
-        var drop = [];
-        for (var i = 0; i < localStorage.length; i++) {
-          var k = localStorage.key(i);
-          if (k && k.indexOf("preview.") === 0) drop.push(k);
-        }
-        drop.forEach(function (k) { localStorage.removeItem(k); });
-      } catch (e) { /* 무시 */ }
+      if (window.Store) window.Store.resetAll();
+      else console.warn("[preview-ui] 저장소를 찾지 못해 초기화하지 못했습니다.");
       location.reload();
     });
   }
@@ -76,7 +70,7 @@
           o.log = window.Log.exportData();
           if (window.Endurance) o.endurance = window.Endurance.exportData();
           txt = JSON.stringify(o, null, 2);
-        } catch (e) { /* v1만 담아도 진행 */ }
+        } catch (e) { console.warn("[preview] 선택 기능 실패", e && e.message); }
       }
       var blob = new Blob([txt], { type: "application/json" });
       var url = URL.createObjectURL(blob);
@@ -110,7 +104,7 @@
         b.disabled = true;
         b.textContent = ok ? "백업 저장됨 · 다시 시작합니다" : "다시 시작합니다";
         setTimeout(function () {
-          try { localStorage.removeItem(ONB_KEY); } catch (e) { /* 무시 */ }
+          if (window.Store) window.Store.remove("ONBOARD");
           location.reload();
         }, ok ? 900 : 300);
       });

@@ -240,6 +240,24 @@ export async function createViewer(container, opts) {
   const canvas = wrap.querySelector("canvas");
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+
+  /* WebGL 컨텍스트 손실(iOS 메모리 회수·GPU 리셋) — 크래시 대신 2D 아바타로 넘깁니다.
+     preventDefault 를 불러야 브라우저가 복구를 시도하고, 우리는 복구를 기다리지 않고
+     호출측(body3d-api)에 알려 2D 그림을 남깁니다. */
+  let contextLost = false;
+  canvas.addEventListener("webglcontextlost", (e) => {
+    e.preventDefault();
+    if (contextLost) return;
+    contextLost = true;
+    try { cancelAnimationFrame(raf); } catch (err) { console.warn("[body3d] 렌더 루프 정지 실패", err && err.message); }
+    state.ready = false;
+    console.warn("[body3d] WebGL 컨텍스트를 잃었습니다 — 2D 아바타로 대체합니다.");
+    try { if (typeof o.onLost === "function") o.onLost({ reason: "webglcontextlost" }); }
+    catch (err) { console.warn("[body3d] onLost 처리 실패", err && err.message); }
+  });
+  canvas.addEventListener("webglcontextrestored", () => {
+    console.warn("[body3d] WebGL 컨텍스트가 복구되었습니다.");
+  });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
@@ -456,7 +474,7 @@ export async function createViewer(container, opts) {
         const a = document.createElement("a");
         a.href = url; a.download = "체형스캔-3D-" + new Date().toISOString().slice(0, 10) + ".png";
         document.body.appendChild(a); a.click(); a.remove();
-      } catch (err) { /* 캡처 실패는 조용히 무시 */ }
+      } catch (err) { console.warn("[body3d] 이미지 저장 실패", err && err.message); }
     }
   });
   wrap.querySelector("[data-ghost]").addEventListener("change", (e) => {
@@ -476,6 +494,7 @@ export async function createViewer(container, opts) {
   let raf = 0;
   let last = 0;
   function frame(t) {
+    if (contextLost) return;
     raf = requestAnimationFrame(frame);
     if (!visible) return;
     if (state.autoRotate) { state.az += 0.35; placeCamera(); }
@@ -539,8 +558,9 @@ export async function createViewer(container, opts) {
     setMuscle(v) { state.muscle = clamp(Number(v) || 0, 0, 1); state.anim = null; updateMeshes(); },
     setVisible(v) { visible = !!v; if (visible) state.dirty = true; },
     dispose() {
+      contextLost = true;
       cancelAnimationFrame(raf);
-      renderer.dispose();
+      try { renderer.dispose(); } catch (err) { console.warn("[body3d] 렌더러 정리 실패", err && err.message); }
       geoSolid.dispose(); geoGhost.dispose();
       matSolid.dispose(); matGhost.dispose(); matGhostInner.dispose();
       if (wrap.parentNode) wrap.parentNode.removeChild(wrap);

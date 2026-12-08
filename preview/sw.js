@@ -9,10 +9,14 @@
    ============================================================ */
 "use strict";
 
-/*@v060*/ /*@v070*/ /* v0.7.0+2D보정핫픽스 — 앱 버전은 0.7.0 그대로, 캐시 키만 올려 이미 preview를 열어 본 기기도
-   새 v060.js·avatar.js를 받게 합니다(옛 bodyscan-0.7.0 캐시는 활성화 때 삭제). */
-var VERSION = "0.7.0.1";
+/*@v060*/ /*@v070*/
+/* 캐시 버전 — _scripts/gen_manifests.py 가 constants.js 의 앱 버전에서 만듭니다(손으로 고치지 마세요). */
+/*@gen:version*/
+var VERSION = "0.7.1-preview";
+/*@gen:version:end*/
 var CACHE = "bodyscan-" + VERSION;
+/* 파일 목록 — _scripts/gen_manifests.py 가 preview/ 실제 파일에서 생성합니다. */
+/*@gen:assets*/
 var ASSETS = [
   "./",
   "./index.html",
@@ -22,8 +26,14 @@ var ASSETS = [
   "./v050.css",
   "./v060.css",
   "./v070.css",
-  "./v060.js",
-  "./livecam.js",
+  "./v071.css",
+  "./scope.js",  // preview-only
+  "./constants.js",
+  "./state.js",
+  "./plates.js",
+  "./endurance.js",
+  "./body3d-api.js",
+  "./preview-ui.js",  // preview-only
   "./config.js",
   "./exercises.js",
   "./exercise-figs.js",
@@ -38,20 +48,19 @@ var ASSETS = [
   "./quests.js",
   "./progress.js",
   "./feedback.js",
-  "./plates.js",
-  "./endurance.js",
-  "./body3d-api.js",
-  "./body3d.js",
-  "./anim3d.js",
+  "./app.js",
   "./feature-ui.js",
   "./charts.js",
   "./data-admin.js",
-  "./app.js",
+  "./livecam.js",
+  "./v060.js",
+  "./assets/body-mesh.bin",
+  "./assets/licenses/react-body-shape-MIT.txt",
   "./icon.svg",
   "./manifest.webmanifest",
-  "./vendor/three.module.js",
-  "./assets/body-mesh.bin"
+  "./vendor/three.module.js"
 ];
+/*@gen:assets:end*/
 
 function base() {
   return new URL("./", self.location.href).href;
@@ -95,6 +104,12 @@ self.addEventListener("activate", function (event) {
         return null;
       }));
     }).then(function () { return self.clients.claim(); })
+      .then(function () {
+        /* 열려 있는 화면에 "새 버전" 을 알립니다 — 화면 상단 배너가 뜹니다(무음 교체 방지). */
+        return self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (list) {
+          list.forEach(function (c) { try { c.postMessage({ type: "NEW_VERSION", version: VERSION }); } catch (e) { console.warn("[sw] 새 버전 알림 실패", e && e.message); } });
+        });
+      })
   );
 });
 
@@ -121,8 +136,8 @@ self.addEventListener("fetch", function (event) {
         var copy2 = res.clone();
         return caches.open(CACHE).then(function (c) {
           return Promise.all([
-            c.put(abs("./index.html"), copy).catch(function () {}),
-            c.put(keyFor(req.url), copy2).catch(function () {})
+            c.put(abs("./index.html"), copy).catch(function (err) { console.warn("[sw] 캐시 저장 실패(index)", err && err.message); }),
+            c.put(keyFor(req.url), copy2).catch(function (err) { console.warn("[sw] 캐시 저장 실패(page)", err && err.message); })
           ]);
         });
       }
@@ -148,7 +163,7 @@ self.addEventListener("fetch", function (event) {
   var net = fetch(req).then(function (res) {
     if (res && res.ok) {
       var copy = res.clone();
-      caches.open(CACHE).then(function (c) { c.put(key, copy).catch(function () {}); });
+      caches.open(CACHE).then(function (c) { c.put(key, copy).catch(function (err) { console.warn("[sw] 캐시 저장 실패", err && err.message); }); });
     }
     return res;
   }).catch(function () { return null; });

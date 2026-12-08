@@ -6,7 +6,8 @@
 (function () {
   "use strict";
 
-  var KEY = "fitplace.bodyscan.beta.v1";
+  /* 키 이름은 constants.js/state.js 한 곳에서만 정합니다(W1). */
+  var KEY = (window.Store ? window.Store.key("PROGRESS") : "fitplace.bodyscan.beta.v1");
   var KEEP_DAYS = 400;
   var SET_KEEP_DAYS = 21;
   var DOW = ["일", "월", "화", "수", "목", "금", "토"];
@@ -28,28 +29,20 @@
     return { v: 1, app: "체형스캔 BETA", savedAt: null, history: [], sets: {}, profile: null };
   }
 
+  /* 읽기는 Store 가 parse → migrate → validate 를 거쳐 돌려줍니다.
+     손상된 기록은 Store 가 원본을 보존하고 기본값으로 복구합니다. */
   function read() {
-    try {
-      var raw = window.localStorage.getItem(KEY);
-      if (!raw) return empty();
-      var d = JSON.parse(raw);
-      if (!d || typeof d !== "object") return empty();
-      if (!Array.isArray(d.history)) d.history = [];
-      if (!d.sets || typeof d.sets !== "object") d.sets = {};
-      return d;
-    } catch (e) {
-      return empty();
-    }
+    var d = window.Store ? window.Store.get("PROGRESS") : null;
+    if (!d || typeof d !== "object") return empty();
+    if (!Array.isArray(d.history)) d.history = [];
+    if (!d.sets || typeof d.sets !== "object") d.sets = {};
+    return d;
   }
 
   function write(d) {
-    try {
-      d.savedAt = new Date().toISOString();
-      window.localStorage.setItem(KEY, JSON.stringify(d));
-      return true;
-    } catch (e) {
-      return false;
-    }
+    d.savedAt = new Date().toISOString();
+    if (window.Store) return window.Store.set("PROGRESS", d);
+    return false;
   }
 
   /* 오래된 세트 진행은 지웁니다(기록은 남기고 저장 용량만 줄입니다). */
@@ -229,7 +222,7 @@
   }
 
   function clearAll() {
-    try { window.localStorage.removeItem(KEY); return true; } catch (e) { return false; }
+    return window.Store ? window.Store.remove("PROGRESS") : false;
   }
 
   window.Progress = {

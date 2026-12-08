@@ -10,6 +10,7 @@
 
   var viewer = null, mounting = null, status = "idle", lastCompare = null, lastGender = null;
   var anim = null, animMounting = null;
+  var lostOnce = false;   // WebGL 컨텍스트를 잃으면 다시 시도하지 않고 2D로 남깁니다
 
   /* 모듈도 앱과 같은 캐시버스팅 쿼리를 붙여 불러옵니다(?v=0.4.0 등).
      이렇게 해야 새 버전을 올렸을 때 브라우저가 옛 모듈을 쓰지 않습니다. */
@@ -32,22 +33,22 @@
     if (cls) box.classList.add(cls);
   }
 
-  var MUSCLE_KEY = "fitplace.bodyscan.body3d.muscle";
+  /* 키 이름은 constants.js/state.js 한 곳에서만 정합니다(W1). */
+  var MUSCLE_KEY = (window.Store ? window.Store.key("MUSCLE") : "fitplace.bodyscan.body3d.muscle");
 
   function savedMuscle() {
-    try {
-      var v = parseFloat(localStorage.getItem(MUSCLE_KEY));
-      return isFinite(v) ? Math.max(0, Math.min(1, v)) : 0.35;
-    } catch (e) { return 0.35; }
+    var v = parseFloat(window.Store ? window.Store.get("MUSCLE") : "0.35");
+    return isFinite(v) ? Math.max(0, Math.min(1, v)) : 0.35;
   }
   function saveMuscle(v) {
-    try { localStorage.setItem(MUSCLE_KEY, String(v)); } catch (e) { /* 저장 실패 무시 */ }
+    if (window.Store) window.Store.set("MUSCLE", String(v));
   }
 
   window.Body3D = {
     status: function () { return status; },
     mount: function (el, opts) {
       if (!el) return Promise.resolve(null);
+      if (lostOnce) return Promise.resolve(null);   // 손실 뒤에는 2D 그림만 씁니다
       if (viewer) { if (lastCompare) viewer.setCompare(lastCompare.now, lastCompare.goal); return Promise.resolve(viewer); }
       if (mounting) return mounting;
       status = "loading";
@@ -57,12 +58,23 @@
           gender: lastGender || "male",
           params: lastCompare && lastCompare.now,
           goal: lastCompare && lastCompare.goal,
-          onMuscle: saveMuscle
+          onMuscle: saveMuscle,
+          /* 실행 중 WebGL 컨텍스트를 잃으면(아이폰 메모리 회수) 크래시 없이 2D로 대체합니다. */
+          onLost: function () {
+            lostOnce = true;
+            status = "failed";
+            try { if (viewer && viewer.dispose) viewer.dispose(); } catch (e) { console.warn("[body3d-api] 3D 정리 실패", e && e.message); }
+            viewer = null; mounting = null;
+            note(el, "이 기기에서는 3D를 표시할 수 없어 2D 그림으로 보여 드립니다. (그래픽 메모리 부족)");
+            if (window.Store && window.Store.notice) {
+              window.Store.notice("3D 화면을 유지하지 못해 2D 그림으로 바꿨습니다. 기록은 그대로입니다.", { kind: "warn", autoHide: 6000 });
+            }
+          }
         }, opts || {})).then(function (v) {
           viewer = v;
           status = "ready";
           note(el, "");
-          try { v.setMuscle(savedMuscle()); } catch (e) { /* 무시 */ }
+          try { v.setMuscle(savedMuscle()); } catch (e) { console.warn("[body3d-api] 근육 표현 적용 실패", e && e.message); }
           if (lastCompare) v.setCompare(lastCompare.now, lastCompare.goal);
           return v;
         });
@@ -90,13 +102,13 @@
     mount: function (el, pattern) {
       if (!el) return Promise.resolve(null);
       if (anim) {
-        try { anim.setPattern(pattern); } catch (e) { /* 무시 */ }
+        try { anim.setPattern(pattern); } catch (e) { console.warn("[body3d] 선택 기능 실패", e && e.message); }
         if (anim.el.parentNode !== el) el.appendChild(anim.el);
         return Promise.resolve(anim);
       }
       if (animMounting) {
         return animMounting.then(function (a) {
-          if (a) { try { a.setPattern(pattern); } catch (e) { /* 무시 */ } }
+          if (a) { try { a.setPattern(pattern); } catch (e) { console.warn("[body3d] 선택 기능 실패", e && e.message); } }
           return a;
         });
       }
@@ -112,9 +124,9 @@
       });
       return animMounting;
     },
-    setPattern: function (p) { if (anim) { try { anim.setPattern(p); } catch (e) { /* 무시 */ } } },
+    setPattern: function (p) { if (anim) { try { anim.setPattern(p); } catch (e) { console.warn("[body3d] 선택 기능 실패", e && e.message); } } },
     dispose: function () {
-      if (anim) { try { anim.dispose(); } catch (e) { /* 무시 */ } anim = null; }
+      if (anim) { try { anim.dispose(); } catch (e) { console.warn("[body3d] 선택 기능 실패", e && e.message); } anim = null; }
       animMounting = null;
     }
   };

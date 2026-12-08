@@ -4,6 +4,13 @@
 (function () {
   "use strict";
 
+  /* ── 전역 오류 경계 (W5) ──────────────────────────────────────
+     가장 먼저 실행되는 앱 스크립트(state.js)가 이미 설치했지만,
+     app.js 부트에서도 한 번 더 확인합니다(중복 등록 없음).
+     크래시가 나도 빈 화면 대신 "기록은 그대로 있습니다 + 새로고침" 배너가 뜹니다. */
+  try { if (window.Store && window.Store.installErrorBoundary) window.Store.installErrorBoundary(); }
+  catch (e) { console.warn("[app] 오류 경계 설치 실패", e && e.message); }
+
   var CFG = window.APP_CONFIG;
   var TIMES = [4, 12, 26, 52];
   var TIME_LABEL = ["4주", "12주", "6개월", "1년"];
@@ -13,25 +20,18 @@
   var DAYS = ["월", "화", "수", "목", "금", "토", "일"];
 
   /*@v070:app*/
+  /* 키 이름·백업 목록은 state.js(KEYS) 한 곳에서만 나옵니다(W1).
+     손으로 적은 목록이 없으므로 프로필이 백업에서 빠지는 일(#094)이 원천 차단됩니다. */
+  function storeKey(name) {
+    return window.Store ? window.Store.key(name) : "";
+  }
   /* 통증 감량 '임시 동결' 저장소 — 해제하면 원래 무게로 돌아갑니다(#017). */
-  var PAIN_HOLD_KEY = "fitplace.bodyscan.painhold.v1";
-  var RESTORE_KEY = "fitplace.bodyscan.restored";
-  /* 백업에 담는 기기 설정 키 — 새 기기 복원 시 프로필·체형·무게·교체까지 되살립니다(#093·#094). */
-  var BACKUP_KEYS = [
-    "fitplace.bodyscan.onboard.v2",
-    "fitplace.bodyscan.loads.v1",
-    "fitplace.bodyscan.swaps.v1",
-    "fitplace.bodyscan.bar",
-    "fitplace.bodyscan.body3d.muscle",
-    "fitplace.bodyscan.tune.v1",
-    "fitplace.bodyscan.gear.v1",
-    "fitplace.bodyscan.injury.v1",
-    "fitplace.bodyscan.superset.v1",
-    "fitplace.bodyscan.routines.v1",
-    "fitplace.bodyscan.endurance.v1",
-    "fitplace.bodyscan.scans.v1",
-    "fitplace.bodyscan.painhold.v1"
-  ];
+  var PAIN_HOLD_KEY = storeKey("PAINHOLD") || "fitplace.bodyscan.painhold.v1";
+  var RESTORE_KEY = storeKey("RESTORED") || "fitplace.bodyscan.restored";
+  function backupKeys() {
+    return window.Store ? window.Store.keys().map(function (n) { return window.Store.key(n); }) : [];
+  }
+  var BACKUP_KEYS = backupKeys();
 
   var S = {
     step: 1,
@@ -73,13 +73,13 @@
       if (!h) return;
       S.painBrake[n] = { site: h.site, kg: h.kg, prev: h.prev, base: h.base };
     });
-  } catch (e) { /* 저장소가 없어도 화면은 동작 */ }
+  } catch (e) { console.warn("[app] 선택 기능 실패", e && e.message); }
   if (window.Log) {
     try {
       var _sp = window.Log.getSplit();
       S.splitChoice = _sp.choice || "auto";
       S.fb = window.Log.feedbackOf() || "ok";
-    } catch (e) { /* 기록이 없어도 화면은 동작 */ }
+    } catch (e) { console.warn("[app] 선택 기능 실패", e && e.message); }
   }
 
   function $(id) { return document.getElementById(id); }
@@ -199,7 +199,7 @@
     renderBodyStats();
     goTab(tab || (S.onbEdit ? "body" : "today"));
     S.onbEdit = false;
-    /*@v060:enter*/ if (window.V060 && window.V060.onEnterMain) { try { window.V060.onEnterMain(); } catch (e) { /* 무시 */ } }
+    /*@v060:enter*/ if (window.V060 && window.V060.onEnterMain) { try { window.V060.onEnterMain(); } catch (e) { console.warn("[app] 선택 기능 실패", e && e.message); } }
     try { window.scrollTo({ top: 0, behavior: "auto" }); } catch (e) { window.scrollTo(0, 0); }
   }
 
@@ -218,40 +218,40 @@
     if (name === "body") {
       renderBA(); renderBodyStats(); renderTimeline(false);
       /*@v040:mount*/
-      if (window.Body3D) { try { window.Body3D.mount($("body3dStage")); } catch (e) { /* 무시 */ } }
+      if (window.Body3D) { try { window.Body3D.mount($("body3dStage")); } catch (e) { console.warn("[app] 선택 기능 실패", e && e.message); } }
     }
     if (name === "record") {
       renderAttendance(); renderVolumeCard();
       /*@v040:endurance*/
-      if (window.Endurance) { try { window.Endurance.render(); } catch (e) { /* 무시 */ } }
+      if (window.Endurance) { try { window.Endurance.render(); } catch (e) { console.warn("[app] 선택 기능 실패", e && e.message); } }
       /*@v050:charts*/
-      if (window.Charts) { try { window.Charts.render(); } catch (e) { /* 무시 */ } }
-      if (window.DataAdmin) { try { window.DataAdmin.refresh(); } catch (e) { /* 무시 */ } }
+      if (window.Charts) { try { window.Charts.render(); } catch (e) { console.warn("[app] 선택 기능 실패", e && e.message); } }
+      if (window.DataAdmin) { try { window.DataAdmin.refresh(); } catch (e) { console.warn("[app] 선택 기능 실패", e && e.message); } }
     }
     if (name === "review") { renderStep6(); }
   }
 
   /* ---------- 온보딩 저장/복원 ---------- */
   function saveOnboarding() {
-    try {
-      localStorage.setItem(ONB_KEY, JSON.stringify({
-        v: 2, gender: S.gender, height: S.height, weight: S.weight, selfState: S.selfState,
-        sports: orderedSports(), sportMain: S.sportMain, level: S.level, envs: S.envs.slice(),
-        sessions: S.sessions, sessionMin: S.sessionMin, schedule: S.schedule,
-        scheduleMode: S.scheduleMode, equalSplit: !!S.equalSplit, shapeId: S.shapeId,
-        split: S.splitChoice || "auto",
-        goalId: S.goal ? S.goal.id : null,
-        metrics: S.scan ? S.scan.metrics : null, scanMode: S.scan ? S.scan.mode : "skip",
-        reliability: S.scan ? S.scan.reliability : "자기 기록"
-      }));
-    } catch (e) { /* 저장 못 해도 화면은 동작합니다 */ }
+    if (!window.Store) return false;
+    return window.Store.set("ONBOARD", {
+      v: (window.BS_CONST && window.BS_CONST.ONBOARD_VERSION) || 2,
+      gender: S.gender, height: S.height, weight: S.weight, selfState: S.selfState,
+      sports: orderedSports(), sportMain: S.sportMain, level: S.level, envs: S.envs.slice(),
+      sessions: S.sessions, sessionMin: S.sessionMin, schedule: S.schedule,
+      scheduleMode: S.scheduleMode, equalSplit: !!S.equalSplit, shapeId: S.shapeId,
+      split: S.splitChoice || "auto",
+      goalId: S.goal ? S.goal.id : null,
+      metrics: S.scan ? S.scan.metrics : null, scanMode: S.scan ? S.scan.mode : "skip",
+      reliability: S.scan ? S.scan.reliability : "자기 기록"
+    });
   }
 
   function loadOnboarding() {
-    try { return JSON.parse(localStorage.getItem(ONB_KEY) || "null"); } catch (e) { return null; }
+    return window.Store ? window.Store.get("ONBOARD") : null;
   }
 
-  function clearOnboarding() { try { localStorage.removeItem(ONB_KEY); } catch (e) { /* noop */ } }
+  function clearOnboarding() { if (window.Store) window.Store.remove("ONBOARD"); }
 
   function applySaved(o) {
     if (!o || !o.goalId) return false;
@@ -449,7 +449,7 @@
     }
     $("guideBody").innerHTML = html;
     /*@v040:guide3d-mount*/
-    if (window.Anim3D) { try { window.Anim3D.mount($("guide3d"), pat); } catch (e) { /* 2컷 그림 유지 */ } }
+    if (window.Anim3D) { try { window.Anim3D.mount($("guide3d"), pat); } catch (e) { console.warn("[app] 선택 기능 실패", e && e.message); } }
     var add = $("guideAdd");
     add.hidden = !ex;
     add.dataset.add = ex ? ex.name : "";
@@ -644,44 +644,34 @@
       var os = null;
       try { os = JSON.parse(reader.result); } catch (e) { os = null; }
       var sr = restoreSettings(os);
-      if (os && os.scans && window.V060) { try { window.V060.scans.importData(JSON.stringify(os.scans)); } catch (e2) { /* 무시 */ } }
+      if (os && os.scans && window.V060) { try { window.V060.scans.importData(JSON.stringify(os.scans)); } catch (e2) { console.warn("[app] 선택 기능 실패", e2 && e2.message); } }
       var msg = "기록 " + r.days + "일" + (r.added ? " (+" + r.added + "일)" : "");
       if (lr && lr.ok) msg += " · 세트 기록";
       if (sr.restored) msg += " · 프로필·설정 " + sr.restored + "항목";
-      try { localStorage.setItem(RESTORE_KEY, JSON.stringify({ msg: msg })); } catch (e) { /* 무시 */ }
+      if (window.Store) window.Store.set("RESTORED", { msg: msg });
       toast(msg + " — 화면을 새로 고칩니다.");
       if (input) input.value = "";
-      setTimeout(function () { try { window.location.reload(); } catch (e) { /* 무시 */ } }, 800);
+      setTimeout(function () { try { window.location.reload(); } catch (e) { console.warn("[app] 선택 기능 실패", e && e.message); } }, 800);
     };
     reader.onerror = function () { toast("파일을 읽지 못했습니다."); if (input) input.value = ""; };
     reader.readAsText(f);
   }
 
+  /* 백업에 담는 기기 설정 — Store.KEYS 순회로 100% 왕복합니다. */
   function collectSettings() {
-    var out = {};
-    BACKUP_KEYS.forEach(function (k) {
-      try { var v = localStorage.getItem(k); if (v != null) out[k] = v; } catch (e) { /* 무시 */ }
-    });
-    return out;
+    return window.Store ? window.Store.exportAll() : {};
   }
 
-  /* 새 기기 복원 — 비어 있는 설정 키만 채우고, 이미 있는 값은 덮어쓰지 않습니다. */
+  /* 새 기기 복원 — 비어 있는 설정 키만 채우고, 이미 있는 값은 덮어쓰지 않습니다.
+     Store.importAll 이 "전부 성공 또는 전부 롤백" 1트랜잭션으로 처리합니다. */
   function restoreSettings(o) {
     var src = (o && o.settings && typeof o.settings === "object") ? o.settings : null;
     if (!src) {
       src = {};
-      if (o && o.onboard) src["fitplace.bodyscan.onboard.v2"] = JSON.stringify(o.onboard);
+      if (o && o.onboard) src[storeKey("ONBOARD")] = JSON.stringify(o.onboard);
     }
-    var restored = 0, kept = 0;
-    Object.keys(src).forEach(function (k) {
-      if (BACKUP_KEYS.indexOf(k) < 0) return;
-      try {
-        if (localStorage.getItem(k) != null) { kept++; return; }
-        localStorage.setItem(k, String(src[k]));
-        restored++;
-      } catch (e) { /* 무시 */ }
-    });
-    return { restored: restored, kept: kept };
+    if (!window.Store) return { restored: 0, kept: 0, ok: false };
+    return window.Store.importAll(src, { onlyEmpty: true });
   }
 
   function downloadBackup() {
@@ -693,16 +683,16 @@
           var o = JSON.parse(txt);
           o.log = window.Log.exportData();
           /*@v060:backup*/
-          if (window.Endurance) { try { o.endurance = window.Endurance.exportData(); } catch (e2) { /* 무시 */ } }
-          if (window.V060) { try { o.scans = window.V060.scans.exportData(); } catch (e2) { /* 무시 */ } }
+          if (window.Endurance) { try { o.endurance = window.Endurance.exportData(); } catch (e2) { console.warn("[app] 선택 기능 실패", e2 && e2.message); } }
+          if (window.V060) { try { o.scans = window.V060.scans.exportData(); } catch (e2) { console.warn("[app] 선택 기능 실패", e2 && e2.message); } }
           /*@v070:backup 프로필·목표·체형 비율·무게 override·교체·바·기구 설정까지 담습니다. */
-          o.schema = 3;
+          o.schema = (window.BS_CONST && window.BS_CONST.SCHEMA_VERSION) || 3;
           o.appVersion = CFG.version;
           o.exportedAt = new Date().toISOString();
           o.settings = collectSettings();
           o.settingKeys = BACKUP_KEYS.slice();
           txt = JSON.stringify(o, null, 2);
-        } catch (e) { /* v1만 담아도 백업은 진행 */ }
+        } catch (e) { console.warn("[app] 선택 기능 실패", e && e.message); }
       }
       var blob = new Blob([txt], { type: "application/json" });
       var url = URL.createObjectURL(blob);
@@ -714,8 +704,13 @@
       document.body.removeChild(a);
       setTimeout(function () { URL.revokeObjectURL(url); }, 3000);
       toast("백업 파일을 내려받았어요 — 다운로드 폴더를 확인해 주세요.");
+      /* 실제로 파일을 만든 뒤에만 "마지막 백업" 시각을 남깁니다(#095 차단). */
+      try { window.dispatchEvent(new CustomEvent("bs:backup-saved")); }
+      catch (e2) { console.warn("[app] 백업 완료 알림 실패", e2 && e2.message); }
     } catch (e) {
       toast("백업 파일을 만들지 못했습니다.");
+      try { window.dispatchEvent(new CustomEvent("bs:backup-failed")); }
+      catch (e2) { console.warn("[app] 백업 실패 알림 실패", e2 && e2.message); }
     }
   }
 
@@ -726,13 +721,11 @@
   var swapSource = null;
 
   function loadSwaps() {
-    try {
-      var d = JSON.parse(localStorage.getItem(SWAP_KEY) || "{}");
-      return (d && typeof d === "object") ? d : {};
-    } catch (e) { return {}; }
+    var d = window.Store ? window.Store.get("SWAPS") : null;
+    return (d && typeof d === "object") ? d : {};
   }
   function saveSwaps(map) {
-    try { localStorage.setItem(SWAP_KEY, JSON.stringify(map || {})); } catch (e) { /* 저장 실패 무시 */ }
+    if (window.Store) window.Store.set("SWAPS", map || {});
   }
 
   /* 같은 동작 패턴 → 같은 부위 → 같은 환경 순으로 대체 후보를 고릅니다.
@@ -777,7 +770,7 @@
           try {
             var ld = window.Weights.plan(alt, d.env || "gym", profile(), S.level, (S.loads || {})[alt]);
             d.load = (ld && ld.kind && ld.kind !== "bodyweight") ? ld : null;
-          } catch (e) { /* 무게 계산 실패해도 교체는 유지 */ }
+          } catch (e) { console.warn("[app] 선택 기능 실패", e && e.message); }
         }
       });
     });
@@ -922,8 +915,8 @@
           o.start(t0); o.stop(t0 + 0.2);
         })(i);
       }
-      setTimeout(function () { try { ctx.close(); } catch (e) { /* noop */ } }, 900);
-    } catch (e) { /* 소리는 없어도 동작합니다 */ }
+      setTimeout(function () { try { ctx.close(); } catch (e) { console.warn("[app] 선택 기능 실패", e && e.message); } }, 900);
+    } catch (e) { console.warn("[app] 선택 기능 실패", e && e.message); }
   }
 
   function endRest() {
@@ -931,7 +924,7 @@
     rest.timer = null;
     stopRest(true);
     beep(2);
-    try { if (navigator.vibrate) navigator.vibrate([120, 80, 120]); } catch (e) { /* noop */ }
+    try { if (navigator.vibrate) navigator.vibrate([120, 80, 120]); } catch (e) { console.warn("[app] 선택 기능 실패", e && e.message); }
     toast("휴식 끝 — 다음 세트 시작!");
   }
 
@@ -1376,7 +1369,7 @@
       S.rec = null;
       $("shapePick").hidden = false;
       renderNowPicker();
-      try { $("shapePick").scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) { /* noop */ }
+      try { $("shapePick").scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) { console.warn("[app] 선택 기능 실패", e && e.message); }
       toast("먼저 지금 내 모습과 비슷한 그림을 하나 골라 주세요.");
     });
 
@@ -1535,7 +1528,7 @@
     renderFrames(res);
     renderGate(res, failed);
     refreshCTA();
-    /*@v060:scan*/ if (window.V060 && window.V060.onScan) { try { window.V060.onScan(S.scan, failed); } catch (e) { /* 안내 카드는 없어도 화면은 동작 */ } }
+    /*@v060:scan*/ if (window.V060 && window.V060.onScan) { try { window.V060.onScan(S.scan, failed); } catch (e) { console.warn("[app] 선택 기능 실패", e && e.message); } }
   }
 
   function renderFrames(res) {
@@ -2636,7 +2629,7 @@
     var now = { shoulderFrac: m.shoulderFrac, waistFrac: m.waistFrac, hipFrac: m.hipFrac, legRatio: m.legRatio, cva: m.cva };
     var goal = paramsAt(weeks);
     /*@v060:tune*/ if (window.V060 && window.V060.mergeParams) {
-      try { window.V060.mergeParams(now); window.V060.mergeParams(goal); } catch (e) { /* 보정값이 없어도 동작 */ }
+      try { window.V060.mergeParams(now); window.V060.mergeParams(goal); } catch (e) { console.warn("[app] 선택 기능 실패", e && e.message); }
     }
     now.bmi = bmi(); goal.bmi = bmi();
     window.Avatar.render($("baGhost"), now, null, { ghost: true });
@@ -2687,7 +2680,7 @@
       try {
         window.Body3D.setGender(S.gender);
         /*@v060:body3d*/ window.Body3D.setCompare(now, goal);
-      } catch (e) { /* 3D가 없어도 2D는 동작 */ }
+      } catch (e) { console.warn("[app] 선택 기능 실패", e && e.message); }
     }
   }
 
@@ -3179,14 +3172,12 @@
 
   /*@v070:pain 통증 동결 저장소 — 영구 무게 변경과 분리합니다. */
   function loadPainHold() {
-    try {
-      var d = JSON.parse(localStorage.getItem(PAIN_HOLD_KEY) || "{}");
-      return (d && typeof d === "object") ? d : {};
-    } catch (e) { return {}; }
+    var d = window.Store ? window.Store.get("PAINHOLD") : null;
+    return (d && typeof d === "object") ? d : {};
   }
 
   function savePainHold(map) {
-    try { localStorage.setItem(PAIN_HOLD_KEY, JSON.stringify(map || {})); } catch (e) { /* 무시 */ }
+    if (window.Store) window.Store.set("PAINHOLD", map || {});
   }
 
   function applyPainBrake(li, site) {
@@ -3367,7 +3358,7 @@
     })());
     /*@v040:swapapply*/
     q = applySwaps(q);
-    /*@v060:gear*/ if (window.V060 && window.V060.filterGear) { try { q = window.V060.filterGear(q); } catch (e) { /* 기구 필터 실패는 무시 */ } }
+    /*@v060:gear*/ if (window.V060 && window.V060.filterGear) { try { q = window.V060.filterGear(q); } catch (e) { console.warn("[app] 선택 기능 실패", e && e.message); } }
     S.plan = q.plan;
     S.todayQ = q;
     var mainGroup = q.daily.filter(function (g) { return g.key === "main"; })[0];
@@ -3937,7 +3928,7 @@
       ["fbGood", "fbBad", "fbName", "fbContact"].forEach(function (id) {
         $(id).addEventListener("focus", function () {
           var el = $(id);
-          setTimeout(function () { try { el.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) { /* noop */ } }, 260);
+          setTimeout(function () { try { el.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) { console.warn("[app] 선택 기능 실패", e && e.message); } }, 260);
         });
         $(id).addEventListener("input", function () {
           S.fbGood = $("fbGood").value; S.fbBad = $("fbBad").value;
@@ -4109,13 +4100,11 @@
 
     if (window.Progress) S.setMap = window.Progress.setsToday();
     /*@v070:restore 복원 직후 새로고침했으면 결과를 한 번 알려 줍니다. */
-    try {
-      var _rst = JSON.parse(localStorage.getItem(RESTORE_KEY) || "null");
-      if (_rst && _rst.msg) {
-        localStorage.removeItem(RESTORE_KEY);
-        toast("복원 완료 — " + _rst.msg);
-      }
-    } catch (e) { /* 무시 */ }
+    var _rst = window.Store ? window.Store.get("RESTORED") : null;
+    if (_rst && _rst.msg) {
+      window.Store.remove("RESTORED");
+      toast("복원 완료 — " + _rst.msg);
+    }
 
     renderMiniPreview();
 
