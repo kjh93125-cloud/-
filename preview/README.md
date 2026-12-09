@@ -44,6 +44,8 @@
 - 네트워크: 세션 중 요청 **1~3건 · POST/PUT 0건 · blob(기기 내 재생) 외 미디어 전송 0건**. 허용 출처는 같은 출처·`cdn.jsdelivr.net`·`storage.googleapis.com`(포즈 모델)뿐
 - 삭제: `localStorage` 증가 **0바이트**, blob 미리보기 해제, `kept=false`
 - 스캔 기록 `capture` 스키마 저장 확인 — 기록 1건 **433바이트**(영상·프레임 없음)
+- **라이브**(`https://kjh93125-cloud.github.io/-/preview/`)에서 같은 스크립트 **69/69 PASS** — 단계 전환 706/419/418/416ms, 네트워크 POST 0건
+- 기존 회귀 라이브 재실행: `qa_v082_anim` 40/40 · `qa_v081_player` 85/85 · `qa_v080` 135/135 · `e2e_journeys_v070` 148/148 · `qa_v060` 118/118 · `qa_v071_structure` 65/65
 
 ### 스크린샷 (390×844)
 
