@@ -126,7 +126,7 @@ const POSES = {
 
   /* 앉아 무릎 펴기(레그 익스텐션) — 의자에 앉아 고관절 90°, 무릎 90°→5°. */
   legext: {
-    ko: "레그 익스텐션", acc: "anim", view: 70, eq: "seat", muscle: ["quads"],
+    ko: "레그 익스텐션", acc: "anim", view: 90, eq: "seat", muscle: ["quads"],
     keys: kf([
       { t: 0, p: pose({ lean: 4, hipL: [88, 6], hipR: [88, 6], kneeL: 88, kneeR: 88, shL: [16, 22], shR: [16, 22], elbowL: 20, elbowR: 20 }) },
       { t: 0.4, ease: "dec", p: pose({ lean: 4, hipL: [88, 6], hipR: [88, 6], kneeL: 6, kneeR: 6, footL: -10, footR: -10, shL: [16, 22], shR: [16, 22], elbowL: 20, elbowR: 20 }) },
@@ -138,7 +138,7 @@ const POSES = {
   /* 앉아 다리 밀기(레그 프레스) — 등받이에 기대 고관절 100°, 무릎 100°→10°.
      문헌: 무릎 90° 이상 접지 말 것, 끝에서 잠그지 말 것(15° 남김). */
   legpress: {
-    ko: "레그 프레스", acc: "anim", view: 70, eq: "seat", muscle: ["quads", "glutes"],
+    ko: "레그 프레스", acc: "anim", view: 90, eq: "seat", muscle: ["quads", "glutes"],
     keys: kf([
       { t: 0, p: pose({ root: -24, lean: 6, hipL: [104, 10], hipR: [104, 10], kneeL: 100, kneeR: 100, shL: [14, 24], shR: [14, 24], elbowL: 26, elbowR: 26, head: 12 }) },
       { t: 0.42, ease: "dec", p: pose({ root: -24, lean: 6, hipL: [98, 10], hipR: [98, 10], kneeL: 18, kneeR: 18, footL: -18, footR: -18, shL: [14, 24], shR: [14, 24], elbowL: 26, elbowR: 26, head: 12 }) },
@@ -330,7 +330,7 @@ const POSES = {
   /* ---------- 유산소 ---------- */
   /* 러닝 — 지지 다리 발바닥이 땅에 닿고 반대는 뒤로. */
   cardio: {
-    ko: "러닝", acc: "anim", view: 20, eq: null, muscle: ["quads", "core"],
+    ko: "러닝", acc: "anim", view: 90, eq: null, muscle: ["quads", "core"],
     keys: kf([
       { t: 0, p: pose({ lean: 10, hipL: [34, 4], hipR: [-24, 4], kneeL: 26, kneeR: 58, footL: 0, footR: 30, shL: [-26, 8], shR: [30, 8], elbowL: 72, elbowR: 72 }) },
       { t: 0.5, p: pose({ lean: 10, hipL: [-24, 4], hipR: [34, 4], kneeL: 58, kneeR: 26, footL: 30, footR: 0, shL: [30, 8], shR: [-26, 8], elbowL: 72, elbowR: 72 }) },
@@ -340,7 +340,7 @@ const POSES = {
 
   /* 걷기 — 러닝보다 보폭·팔 스윙이 작습니다(웜업·회복). */
   walk: {
-    ko: "걷기", acc: "anim", view: 20, eq: null, muscle: ["quads", "calves"],
+    ko: "걷기", acc: "anim", view: 90, eq: null, muscle: ["quads", "calves"],
     keys: kf([
       { t: 0, p: pose({ lean: 4, hipL: [20, 4], hipR: [-13, 4], kneeL: 12, kneeR: 26, footL: 0, footR: 18, shL: [-13, 8], shR: [15, 8], elbowL: 26, elbowR: 26 }) },
       { t: 0.5, p: pose({ lean: 4, hipL: [-13, 4], hipR: [20, 4], kneeL: 26, kneeR: 12, footL: 18, footR: 0, shL: [15, 8], shR: [-13, 8], elbowL: 26, elbowR: 26 }) },
