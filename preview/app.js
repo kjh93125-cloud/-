@@ -443,16 +443,23 @@
     } else {
       var fig = (window.ExerciseFigs) ? window.ExerciseFigs.forExercise(ex) : "";
       pat = (window.ExerciseFigs && window.ExerciseFigs.patternOf) ? window.ExerciseFigs.patternOf(ex) : "squat";
-      html = '<div class="guide-3d" id="guide3d"></div>' + (fig ? '<div class="guide-fig">' + fig + '</div>' : "") +
+      var hinfo = (window.ExerciseFigs && window.ExerciseFigs.hit) ? window.ExerciseFigs.hit(ex) : null;
+      var riskLine = (hinfo && hinfo.risk) ? '<div class="guide-line warn"><b>⚠ 흔한 실수</b><span>' + esc(hinfo.risk) + '</span></div>' : "";
+      html = '<div class="guide-3d" id="guide3d"></div>' +
+        (fig ? '<div class="guide-fig">' + fig + '</div>'
+             : '<p class="small guide-nofig">이 동작은 그림 대신 아래 자세 포인트로 안내합니다.</p>') +
         '<div class="guide-meta"><span class="badge">' + esc(ex.cat) + '</span><span class="badge gray">' + esc(window.Exercises.envText(ex)) + '</span></div>' +
         '<p class="guide-label">자세 3포인트</p>' +
         '<ol class="guide-cues">' + ex.cues.map(function (c) { return "<li>" + esc(c) + "</li>"; }).join("") + '</ol>' +
         '<div class="guide-line"><b>호흡</b><span>' + esc(ex.breath) + '</span></div>' +
-        '<div class="guide-line warn"><b>주의</b><span>' + esc(ex.caution) + '</span></div>';
+        riskLine +
+        '<div class="guide-line warn"><b>주의</b><span>' + esc(ex.caution) + '</span></div>' +
+        '<p class="guide-safe tiny">통증이 있으면 즉시 중단하세요. 이 가이드는 표준 자세 기준이며, 개인 가동성에 맞춰 범위를 줄이는 것이 안전합니다.</p>';
     }
     $("guideBody").innerHTML = html;
     /*@v040:guide3d-mount*/
-    if (window.Anim3D) { try { window.Anim3D.mount($("guide3d"), pat); } catch (e) { console.warn("[app] 선택 기능 실패", e && e.message); } }
+    if (window.Anim3D && pat) { try { window.Anim3D.mount($("guide3d"), pat); } catch (e) { console.warn("[app] 선택 기능 실패", e && e.message); } }
+    else if (window.Anim3D && window.Anim3D.dispose) { try { window.Anim3D.dispose(); } catch (e) { console.warn("[app] 3D 해제 실패", e && e.message); } }
     var add = $("guideAdd");
     add.hidden = !ex;
     add.dataset.add = ex ? ex.name : "";

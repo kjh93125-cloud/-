@@ -171,6 +171,31 @@ body.data-mode .v8-title { font-size: 18px; }
 }
 .pv-hit b { color: #ffa273; }
 .pv-lead { font-style: normal; color: #99f6e4; margin-right: 4px; }
+/* v0.8.2 — 흔한 실수(붉은 계열 아이콘 + 한 줄) · 안전 안내 */
+.pv-risk {
+  margin: 0; text-align: center; font-size: 10.5px; font-weight: 700; line-height: 1.3;
+  color: #ffc9b8; letter-spacing: -.01em;
+}
+.pv-risk::first-letter { color: #ff7a52; }
+.pv-safe {
+  margin: 2px 0 0; text-align: center; font-size: 10px; line-height: 1.3;
+  color: rgba(248, 250, 252, .5);
+}
+/* 3D 뷰어 안내 칩(가이드·시점·배속·프레임) */
+.a3d-wrap { position: relative; }
+.a3d-chips { position: absolute; top: 4px; left: 4px; display: flex; gap: 3px; z-index: 2; }
+.a3d-chips button {
+  font: inherit; font-size: 9.5px; font-weight: 800; line-height: 1; padding: 4px 5px;
+  border-radius: 7px; border: 1px solid rgba(255, 255, 255, .22);
+  background: rgba(10, 30, 40, .32); color: rgba(240, 250, 255, .78);
+  -webkit-tap-highlight-color: transparent;
+}
+.a3d-chips button.on { border-color: rgba(153, 246, 228, .75); color: #99f6e4; }
+.a3d-tag {
+  position: absolute; right: 5px; top: 5px; font-size: 9px; font-weight: 800; letter-spacing: -.01em;
+  padding: 3px 6px; border-radius: 7px; color: #0b2c33; background: rgba(153, 246, 228, .88);
+}
+.exfig-anim.exfig-still .exfig-cut-a { animation: none; opacity: 1; }
 .pv-hud { display: flex; align-items: center; gap: 14px; margin: 4px 4px 0; justify-content: center; }
 .pv-hudinfo { flex: 1; min-width: 0; }
 .pv-hudinfo .pv-name { font-size: 19px; line-height: 1.25; }
@@ -260,3 +285,13 @@ body.pv-open #bsTopNotice { display: none !important; }
 /* 오늘 카드 CTA — '기초체력 검사 · 6분'이 두 줄로 갈라지지 않게 */
 .v8-cta .btn-outline { font-size: 14px; white-space: nowrap; }
 @media (max-width: 370px) { .v8-cta .btn-outline { font-size: 13px; } }
+
+/* v0.8.2 — 흔한 실수·안전 안내 줄이 늘어난 만큼 짧은 화면에서 뷰어를 줄여 390·360 세로 스크롤 0 유지 */
+@media (max-height: 820px) {
+  .pv-fig { height: 196px; }
+  .pv-risk { font-size: 10px; }
+  .pv-safe { font-size: 9.5px; }
+}
+@media (max-height: 740px) {
+  .pv-fig { height: 168px; }
+}

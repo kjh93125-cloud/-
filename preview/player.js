@@ -792,23 +792,24 @@
     return { pose: "squat", hit: [], label: "전신" };
   }
 
-  /** 동작 뷰어 + 타격 부위 배지 마크업. lead 는 "다음 동작 미리보기" 같은 앞말. */
+  /** 동작 뷰어 + 타격 부위 배지 + 흔한 실수 한 줄. lead 는 "다음 동작 미리보기" 같은 앞말. */
   function figBlock(name, lead) {
     var h = figInfo(name);
     return '<div class="pv-figbox">' +
-      '<div class="pv-fig" id="pvFig" data-pose="' + esc(h.pose) + '" data-hit="' + esc(h.hit.join(",")) + '"></div>' +
+      '<div class="pv-fig" id="pvFig" data-pose="' + esc(h.pose || "") + '" data-hit="' + esc((h.hit || []).join(",")) + '"></div>' +
       '<p class="pv-hit" id="pvHit">' + (lead ? '<i class="pv-lead">' + esc(lead) + '</i>' : "") +
-      '🎯 타격 부위 <b>' + esc(h.label) + '</b></p>' +
+      (h.pose ? '🎯 타격 부위 <b>' + esc(h.label) + '</b>' : '🧭 자세 설명으로 안내') + '</p>' +
+      (h.risk ? '<p class="pv-risk" id="pvRisk">⚠ 흔한 실수 · ' + esc(h.risk) + '</p>' : '') +
       '</div>';
   }
 
   /** 3D 대신 2컷 그림(시작↔끝)이 1.5초마다 번갈아 나옵니다. */
   function drawFigFallback(el, h) {
-    if (!el || el.querySelector(".pv-figflow")) return;
+    if (!el) return;
     var F = window.ExerciseFigs;
-    var svg = (F && F.animSvg) ? F.animSvg(h.pose) : "";
-    el.innerHTML = '<div class="pv-figflow">' + (svg || '<span class="pv-fignote">동작 그림을 불러오지 못했습니다</span>') + '</div>' +
-      (P.figFailed ? '<span class="pv-fignote">2컷 애니메이션</span>' : "");
+    var svg = (F && F.animSvg && h.pose) ? F.animSvg(h.pose) : "";
+    el.innerHTML = '<div class="pv-figflow">' + (svg || '<span class="pv-fignote">이 동작은 그림 대신 자세 설명으로 안내합니다.</span>') + '</div>' +
+      (svg && P.figFailed ? '<span class="pv-fignote">2컷 애니메이션</span>' : "");
   }
 
   function mountFig(h) {
@@ -816,6 +817,12 @@
     if (!el || !h) return;
     el.setAttribute("data-pose", h.pose || "");
     el.setAttribute("data-hit", (h.hit || []).join(","));
+    /* 원형이 없는 동작(골프·설명용 항목)은 3D를 만들지 않고 설명만 — 틀린 그림 금지 */
+    if (!h.pose) {
+      if (P.fig3d) figDispose();
+      drawFigFallback(el, h);
+      return;
+    }
     /* ① 이미 만든 3D가 있으면 — 포즈·부위만 교체하고 그대로 옮겨 붙입니다. */
     if (P.fig3d) {
       try {
@@ -840,6 +847,10 @@
       if (!a) { P.figFailed = true; return; }
       if (token !== P.figToken || P.state === "idle" || P.state === "done") return;
       P.fig3d = a;
+      /* 0.5배속에서만 — 동작의 힘 쓰는 지점에서 짧게 알려 줍니다( 배속에 따라 간격도 늘어남). */
+      if (a.onBeat) {
+        try { a.onBeat(function () { if (a.getSpeed && a.getSpeed() === 0.5) beep(1, 520); }); } catch (e) { console.warn("[player] 큐 연결 실패", e && e.message); }
+      }
       var cur = $("pvFig");
       if (!cur) return;
       var flow = cur.querySelector(".pv-figflow");
@@ -932,6 +943,7 @@
     body.innerHTML =
       figBlock(b.name, "") +
       '<p class="pv-cue">' + esc((b.cue && b.cue.start) || "자세가 무너지면 멈추세요") + '</p>' +
+      '<p class="pv-safe">통증이 있으면 즉시 중단 · 표준 자세 기준이니 내 가동성에 맞춰 범위를 줄이세요</p>' +
       '<div class="pv-hud">' +
       '  <div class="pv-ringwrap pv-ring-sm">' +
       '    <svg viewBox="0 0 100 100" class="pv-ring" aria-hidden="true">' +

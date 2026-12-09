@@ -1,6 +1,6 @@
 {
-  "version": "0.8.1-preview",
-  "version_number": "0.8.1",
+  "version": "0.8.2-preview",
+  "version_number": "0.8.2",
   "channel": "preview",
   "loaded_css": [
     "styles.css",
