@@ -17,3 +17,16 @@
 
 MakeHuman은 애플리케이션 코드(AGPL)와 자산(CC0)을 분리해 배포합니다. 이 앱은 **자산 데이터만** 사용합니다.
 CC0는 MakeHuman 상표권이나 보증을 의미하지 않습니다.
+
+## 모캡 동작 클립
+
+| 항목 | 값 |
+|---|---|
+| 파일 | `mocap/pushup.json` (34,438B · 99키 · 30Hz · 2.6초) |
+| 원본 영상 | Pexels — "Man Doing Push-ups" (id 4964650), https://www.pexels.com/video/man-doing-push-ups-4964650/ |
+| 라이선스 | **Pexels License** — https://www.pexels.com/license/ (무료 이용·수정 허용, 출처 표기 불필요, 원본 그대로 재판매·타사 배포 금지) |
+| 가공 | 영상(25fps)→MediaPipe BlazePose(로컬 실행, Apache 2.0)→시상면 관절각 시계열→30Hz 키 99개. 영상·개인정보는 앱에 포함되지 않음(각도 숫자만) |
+| 확인일 | 2026-12-09 (원문 문구 직접 확인) |
+
+출처·후보 탈락 사유·검증 수치는 `_mocap/SOURCES.md`·`_mocap/VALIDATION.md`(워크스페이스 전용, 앱 미포함)에 있습니다.
+

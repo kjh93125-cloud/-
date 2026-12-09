@@ -1,6 +1,10 @@
 /* ============================================================
-   3D 동작 가이드 — v0.8.3 (anim3d.js)
+   3D 동작 가이드 — v0.9.1 (anim3d.js)
    · 30개 동작 원형(archetype) + 정지 자세 13종을 관절 각도 키프레임으로 재생합니다.
+   · v0.9.1 모캡 클립 재생 — 푸시업은 실제 사람 영상에서 뽑은 클립
+     (assets/mocap/pushup.json · 99키 · 30Hz · 2600ms)을 그대로 재생합니다.
+     클립을 못 받으면(404·파싱 실패·4초 타임아웃) 절차적 키로 자동 폴백하고 콘솔에 1줄 남깁니다.
+     다른 동작은 파일만 갈아 끼우면 됩니다(MOCAP 표 · README 「모캡 클립」 절).
    · v0.8.3 자연스러움 4장치 — 키프레임 값(문헌 각도)은 그대로 두고 "지나는 방법"만 바꿉니다.
        ① C1 보간(3차 Hermite) — 키마다 속도가 0 이 되어 멈추던 것을 이어서 흐르게.
        ② 겹침동작 — 근위부(골반) → 원위부(전완·머리) 40~110ms 위상 지연.
@@ -46,7 +50,8 @@ function pose(o) {
     footL: 0, footR: 0,           // 0=발바닥 평행, +=발끝 내림
     shL: [0, 7, 0], shR: [0, 7, 0],
     elbowL: 0, elbowR: 0,
-    eq: null      // 기구: 'seat' | 'step' | 'kb' | 'bar'
+    eq: null,     // 기구: 'seat' | 'step' | 'kb' | 'bar'
+    rootZ: 0      // v0.9.1 — 골반 수평 이동(m). 모캡 클립 전용, 0이면 기존과 완전히 동일
   }, o || {});
   ["hipL", "hipR", "shL", "shR"].forEach(function (k) {
     const a = p[k] || [0, 0, 0];
@@ -492,6 +497,110 @@ const POSES = {
   }
 };
 
+/* ---------------------------------------------------------------- 모캡 클립 (v0.9.1)
+   실제 사람 영상에서 뽑은 동작을 “그대로” 재생합니다.
+
+   · 클립 파일: `assets/mocap/<이름>.json` — {meta, keys:[{t, p, rootZ}]}
+       meta.cycle_ms  반복 1회 시간(ms) · keys[i].t 0~1 · 30Hz 등간격 · p 는 pose() 와 같은 필드
+   · 클립은 POSES 를 건드리지 않고 **따로** 보관합니다. 그래서
+       ① 못 불러오면 POSES 의 절차적 키가 그대로 남아 있어 폴백이 공짜이고
+       ② 모캡이 없는 동작은 종전 코드 경로를 1줄도 바꾸지 않습니다.
+   · 언제 받나: 그 동작이 처음 재생될 때 1번(lazy). 4초 안에 못 받거나 파싱이 틀리면
+     콘솔에 1줄(warn) 남기고 절차적 애니메이션으로 계속합니다 — 화면이 비지 않습니다.
+   · 다른 클립은 파일만 갈아 끼우면 됩니다(코드 수정 없음).
+       { push: { src: "assets/mocap/pushup.json" } }  ← 여기에 한 줄 추가/수정
+   · 재생: 30Hz 실측값이라 겹침(lag)·정착(settle)·저역통과를 끄고 C1 보간만 씁니다
+     (키 시각에서 값이 클립과 정확히 일치 — 곡선을 다듬다 각도를 틀리지 않습니다).
+   ⚠ 이 폴더(_mocap/)는 앱이 참조하지 않습니다. 앱은 preview/assets/mocap/ 만 봅니다. */
+const MOCAP = {
+  push: { src: "assets/mocap/pushup.json" }
+};
+const MOCAP_CLIPS = {};    // 성공한 클립만 { keys, cycle, effort, name, quality }
+const MOCAP_TRIED = {};    // 1회만 시도(실패도 기억) — 원형을 오갈 때 서버를 다시 두드리지 않게
+const MOCAP_WAIT = 4000;   // ms — 이 시간을 넘기면 폴백
+
+function mocapClip(pattern) {
+  const c = MOCAP_CLIPS[pattern];
+  return c && c.keys && c.keys.length > 1 ? c : null;
+}
+
+/** 클립 키 → 재생기 입력. rootZ 는 키 옆에 있으므로 p 안으로 옮겨 넣습니다. */
+function clipKeys(clip) {
+  const out = [];
+  const K = (clip && clip.keys) || [];
+  for (let i = 0; i < K.length; i++) {
+    const p = Object.assign({}, K[i].p || {});
+    p.rootZ = K[i].rootZ || p.rootZ || 0;
+    out.push({ t: K[i].t, p: pose(p) });     // pose() 가 배열 3값·기본값을 채웁니다
+  }
+  return out;
+}
+
+/** 힘 쓰는 지점(effort) — 시작 자세에서 가장 멀어진 키. 박자(onBeat)·effortPhase 가 씁니다. */
+function clipEffort(keys) {
+  const v0 = flatten(keys[0].p);
+  let best = -1, bi = 0, chs = v0.length;
+  for (let i = 1; i < keys.length; i++) {
+    const v = flatten(keys[i].p);
+    let s = 0;
+    for (let c = 0; c < chs; c++) s += Math.abs(v[c] - v0[c]);
+    if (s > best) { best = s; bi = i; }
+  }
+  return keys[bi].t;
+}
+
+/** 클립 하나를 불러옵니다(lazy · 1회). 이미 성공했으면 즉시 true. */
+export function loadMocap(name) {
+  const m = MOCAP[name];
+  if (!m) return Promise.resolve(false);
+  if (MOCAP_CLIPS[name]) return Promise.resolve(true);
+  if (MOCAP_TRIED[name]) return MOCAP_TRIED[name];
+  /* 앱과 같은 캐시버스팅(?v=)을 클립에도 답니다 — 클립을 갈아 끼우고 VERSION 을 올리면
+     브라우저가 옛 클립을 쓰지 않습니다. */
+  let url = m.src;
+  try {
+    const self = new URL(import.meta.url);
+    const u = new URL(m.src, self);
+    if (self.search) u.search = self.search;
+    url = u.href;
+  } catch (e) { /* 구형 브라우저 — 상대 경로 그대로 */ }
+  const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) { /* 무시 */ } }, MOCAP_WAIT) : 0;
+  MOCAP_TRIED[name] = fetch(url, ctrl ? { signal: ctrl.signal } : {})
+    .then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    })
+    .then(function (clip) {
+      const keys = clipKeys(clip);
+      if (keys.length < 2) throw new Error("키 " + keys.length + "개");
+      const meta = (clip && clip.meta) || {};
+      const base = POSES[name] && POSES[name].cycle;
+      MOCAP_CLIPS[name] = {
+        keys: keys,
+        cycle: meta.cycle_ms || base || 2000,
+        effort: clipEffort(keys),
+        name: meta.name || name,
+        quality: meta.quality || ""
+      };
+      console.info("[anim3d] 모캡 클립 재생 — " + name + " " + keys.length + "키 · " + MOCAP_CLIPS[name].cycle + "ms");
+      return true;
+    })
+    .catch(function (err) {
+      console.warn("[anim3d] 모캡 클립을 못 불러와 기존 애니메이션으로 재생합니다 — " +
+        name + " (" + (err && err.message ? err.message : err) + ")");
+      return false;
+    });
+  MOCAP_TRIED[name].then(function () { if (timer) clearTimeout(timer); });
+  return MOCAP_TRIED[name];
+}
+
+/** 검수용 — 지금 재생 중인 클립 정보(없으면 null). */
+export function mocapInfo(name) {
+  const c = mocapClip(name);
+  return c ? { name: c.name, keys: c.keys.length, cycle: c.cycle, effort: c.effort, quality: c.quality } : null;
+}
+
 /* ---------------------------------------------------------------- 정렬 가이드선
    선은 "무엇을 맞추는 기준"인지가 분명한 것만 넣습니다. 근거는 대조표에 적었습니다.
      knee  무릎 관절에서 내린 수직선 — 무릎이 발끝(2번째 발가락) 위에 오는지.
@@ -607,7 +716,8 @@ const CH = ["root", "roll", "yaw", "lift",
   "hipLx", "hipLy", "hipLz", "hipRx", "hipRy", "hipRz",
   "kneeL", "kneeR", "footL", "footR",
   "shLx", "shLy", "shLz", "shRx", "shRy", "shRz",
-  "elbowL", "elbowR"];
+  "elbowL", "elbowR",
+  "rootZ"];   // 27번째 — v0.9.1 모캡 골반 수평 보정(m). 값이 0이면 기존과 완전히 동일
 
 function flatten(p) {
   const lean = p.lean || 0;
@@ -622,7 +732,8 @@ function flatten(p) {
     hL[0] || 0, hL[1] || 0, hL[2] || 0, hR[0] || 0, hR[1] || 0, hR[2] || 0,
     p.kneeL || 0, p.kneeR || 0, p.footL || 0, p.footR || 0,
     sL[0] || 0, sL[1] || 0, sL[2] || 0, sR[0] || 0, sR[1] || 0, sR[2] || 0,
-    p.elbowL || 0, p.elbowR || 0
+    p.elbowL || 0, p.elbowR || 0,
+    p.rootZ || 0
   ];
 }
 
@@ -634,7 +745,8 @@ function buildPose(v) {
     hipL: [v[8], v[9], v[10]], hipR: [v[11], v[12], v[13]],
     kneeL: v[14], kneeR: v[15], footL: v[16], footR: v[17],
     shL: [v[18], v[19], v[20]], shR: [v[21], v[22], v[23]],
-    elbowL: v[24], elbowR: v[25]
+    elbowL: v[24], elbowR: v[25],
+    rootZ: v[26]
   };
 }
 
@@ -869,8 +981,11 @@ function samplePose(keys, t, opt) {
 export function poseAt(pattern, t, opt) {
   const P = POSES[pattern];
   if (!P) return null;
-  const moving = P.acc === "anim" && !P.still;
   const o = opt || {};
+  /* v0.9.1 — 모캡 클립은 겹침·정착·저역통과 없이 C1 보간만(키 시각에서 클립 값과 일치) */
+  const clip = mocapClip(pattern);
+  if (clip) return samplePose(clip.keys, t, { cycle: o.cycle || clip.cycle || 2000, sigma: 0 });
+  const moving = P.acc === "anim" && !P.still;
   return samplePose(P.keys, t, {
     cycle: o.cycle || P.cycle || 2000,
     lags: moving && o.lags !== false ? lagTable(pattern) : null,
@@ -1154,7 +1269,14 @@ export async function createAnim(container, opts) {
     if (!P) return;
     const mode = state.viewPick || defaultView(state.pattern, state.muscles);
     const base = (mode === "q34" && azFor(state.muscles, state.pattern) === 205) ? 205 : VIEWS[mode];
-    state.azTarget = base - (P.yaw || 0);
+    /* v0.9.1 — 실제로 그려지는 yaw 로 카메라를 맞춥니다.
+       yaw 는 원형 항목이 아니라 **키 안에** 있어서(P.yaw 는 v0.8.3까지 늘 undefined) 이 값을
+       빼먹으면 엎드린 원형(푸시업·플랭크 등 yaw 90)이 측면이 아니라 머리·발끝 정면에서 보였습니다.
+       모캡 클립은 자기 yaw 를 들고 오므로 클립 것을 우선합니다. */
+    const clip = mocapClip(state.pattern);
+    const keyYaw = P.keys && P.keys[0] && P.keys[0].p && P.keys[0].p.yaw;
+    const yaw = clip ? (clip.keys[0].p.yaw || 0) : (P.yaw != null ? P.yaw : (keyYaw || 0));
+    state.azTarget = base - yaw;
     state.userRot = false;
   }
 
@@ -1247,6 +1369,8 @@ export async function createAnim(container, opts) {
   function setPattern(p) {
     state.pattern = POSES[p] ? p : null;
     const P = POSES[state.pattern];
+    /* v0.9.1 — 모캡 클립은 이 원형이 처음 띄워질 때 1번만 받습니다(lazy). 실패는 폴백 */
+    if (state.pattern && MOCAP[state.pattern]) loadMocap(state.pattern);
     if (tag) {
       tag.hidden = !(P && P.acc === "still");
       tag.textContent = "정지 자세 · 표준 각도";
@@ -1323,7 +1447,7 @@ export async function createAnim(container, opts) {
     root.position.z = 0;
     root.rotation.y = (state.az + (p.yaw || 0)) * D2R;
     body.rotation.set((p.root || 0) * D2R, 0, ((p.roll || 0) + (state.breathOn ? (state.roll || 0) : 0)) * D2R);
-    body.position.set(0, 0, 0);
+    body.position.set(0, 0, p.rootZ || 0);   // v0.9.1 모캡: 골반 수평 보정(0이면 종전과 동일)
     pelvis.rotation.x = (p.pelvis || 0) * D2R;
     abdomen.rotation.x = (p.abdomen != null ? p.abdomen : (p.lean || 0) * 0.45) * D2R;
     chest.rotation.x = (p.chest != null ? p.chest : (p.lean || 0) * 0.55) * D2R;
@@ -1441,10 +1565,23 @@ export async function createAnim(container, opts) {
   /* 반복마다 ±5% — 사람은 같은 주기로 정확히 반복하지 않습니다. */
   function rollJitter() { state.jit = 0.95 + Math.random() * 0.1; }
 
+  /* 지금 원형의 1회 시간(ms) — 모캡 클립이 있으면 클립 meta.cycle_ms 가 우선입니다. */
+  function cycleOf(pat) {
+    const c = mocapClip(pat);
+    const P = POSES[pat];
+    return (c ? c.cycle : (P && P.cycle)) || 2000;
+  }
+
   /* 지금 원형의 시각 t 자세 — 겹침(위상 지연)·정착·저역통과를 모두 적용한 재생값. */
   function sampleAt(t) {
     const P = POSES[state.pattern];
     if (!P) return null;
+    /* v0.9.1 — 모캡 클립(30Hz 실측)은 겹침·정착·저역통과를 끄고 C1 보간만 합니다.
+       키 시각에서 값이 클립과 정확히 일치하고, 부드러움은 30Hz 키 자체가 냅니다. */
+    const clip = mocapClip(state.pattern);
+    if (clip) {
+      return samplePose(clip.keys, t, { cycle: (clip.cycle || 2000) * state.jit / (state.speed || 1), sigma: 0 });
+    }
     const moving = P.acc === "anim" && !P.still;
     return samplePose(P.keys, t, {
       cycle: ((P.cycle || 2000) * state.jit) / (state.speed || 1),
@@ -1462,7 +1599,7 @@ export async function createAnim(container, opts) {
     last = now;
     const P = POSES[state.pattern];
     if (!P) return;
-    const cycle = (P.cycle || 2000) * state.jit / (state.speed || 1);
+    const cycle = cycleOf(state.pattern) * state.jit / (state.speed || 1);
     const dt = state.lastNow ? now - state.lastNow : 0;
     state.lastNow = now;
     /* 호흡 0.23Hz · 체중 이동 0.21Hz · 몸통 미세 기울기 · 목 좌우 — 시간 기준이라
@@ -1486,8 +1623,10 @@ export async function createAnim(container, opts) {
     }
     const cur = sampleAt(state.phase);
     apply(cur);
-    /* 동작의 "힘 쓰는 지점"에서 한 번 — 0.5배속이면 간격도 같이 늘어납니다. */
-    const beat = P.keys && P.keys[1] ? P.keys[1].t : null;
+    /* 동작의 "힘 쓰는 지점"에서 한 번 — 0.5배속이면 간격도 같이 늘어납니다.
+       모캡 클립은 키가 30Hz 로 촘촘해 키[1] 이 힘 쓰는 지점이 아닙니다 — 클립의 박자 지점을 씁니다. */
+    const mc = mocapClip(state.pattern);
+    const beat = mc ? mc.effort : (P.keys && P.keys[1] ? P.keys[1].t : null);
     if (state.onBeat && beat != null && state.playing && P.acc === "anim" && P.keys.length > 2) {
       if (prev < beat && state.phase >= beat) { try { state.onBeat(); } catch (e) { console.warn("[anim3d] 큐 실패", e && e.message); } }
     }
@@ -1555,13 +1694,15 @@ export async function createAnim(container, opts) {
     /* QA·검수용 — 특정 국면(0~1)에서 멈춥니다. */
     setPhase(t) { state.phase = Math.max(0, Math.min(0.999, t || 0)); state.playing = false; paintChips(); },
     effortPhase() {
+      const mc = mocapClip(state.pattern);
+      if (mc) return mc.effort;
       const P = POSES[state.pattern];
       return P && P.keys && P.keys[1] ? P.keys[1].t : 0;
     },
     onBeat(fn) { state.onBeat = fn; },
     /* ---- v0.8.3 — 자연스러움 계측·캐프처 ---- */
-    cycleMs() { const P = POSES[state.pattern]; return ((P && P.cycle) || 2000) * state.jit / (state.speed || 1); },
-    baseCycleMs() { const P = POSES[state.pattern]; return (P && P.cycle) || 2000; },
+    cycleMs() { return cycleOf(state.pattern) * state.jit / (state.speed || 1); },
+    baseCycleMs() { return cycleOf(state.pattern); },
     /* 정지 구간의 가운데 — 검수는 여기서 각도를 읽습니다(겹침·정착이 모두 끝난 지점). */
     holdPhase() {
       const P = POSES[state.pattern];
@@ -1597,7 +1738,8 @@ export async function createAnim(container, opts) {
       return {
         pattern: state.pattern, acc: P ? P.acc : null, minY: min, phase: state.phase,
         angles: anglesOf(cur || {}),
-        cycle: ((P && P.cycle) || 2000) * state.jit / (state.speed || 1),
+        cycle: cycleOf(state.pattern) * state.jit / (state.speed || 1),
+        mocap: !!mocapClip(state.pattern),
         jit: state.jit,
         sway: root.position.x,
         breath: state.br,
@@ -1605,6 +1747,13 @@ export async function createAnim(container, opts) {
         pelvisY: (function () { pelvis.getWorldPosition(vA); return vA.y; })(),
         headY: (function () { head.getWorldPosition(vA); return vA.y; })(),
         lift: cur ? (cur.lift || 0) : 0,
+        /* 검수용 — 아래팔 끝(손)의 월드 좌표. 손이 바닥에 붙어 있는지 재는 값입니다. */
+        wrist: (function () {
+          joints.armFL.getWorldPosition(vA);
+          vB.set(0, -0.26, 0);
+          joints.armFL.localToWorld(vB);
+          return { x: vB.x, y: vB.y, z: vB.z };
+        })(),
         fit: { x: state.fitX, y: state.fitY, h: state.fitH, w: state.fitW, d: state.fitD, dist: camDist(), az: state.az },
         pose: cur
       };
