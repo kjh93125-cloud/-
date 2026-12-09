@@ -1,6 +1,6 @@
 {
-  "version": "0.8.3-preview",
-  "version_number": "0.8.3",
+  "version": "0.9.0-preview",
+  "version_number": "0.9.0",
   "channel": "preview",
   "loaded_css": [
     "styles.css",
@@ -9,7 +9,8 @@
     "v060.css",
     "v070.css",
     "v071.css",
-    "v080.css"
+    "v080.css",
+    "v090.css"
   ],
   "loaded_js": [
     "scope.js",
@@ -54,6 +55,7 @@
     "./v070.css",
     "./v071.css",
     "./v080.css",
+    "./v090.css",
     "./scope.js",
     "./constants.js",
     "./state.js",
@@ -137,6 +139,7 @@
     "v071.css",
     "v080.css",
     "v080.js",
+    "v090.css",
     "vendor/three.module.js",
     "weights.js"
   ],

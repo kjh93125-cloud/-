@@ -1,0 +1,93 @@
+/* ============================================================
+   v0.9.0 — 실시간 촬영 코치(4단계 자동 진행 · 녹화 · 게이트)
+   v060.css 의 .lc-* 골격 위에 얹습니다(중복 정의 최소화).
+   ============================================================ */
+
+/* ---------- 단계 라벨(2m에서도 읽히게) ---------- */
+.lc-word { position: absolute; top: max(8px, env(safe-area-inset-top)); left: 0; right: 0; text-align: center; pointer-events: none; }
+.lc-word b { display: block; font-size: 40px; line-height: 1.1; font-weight: 900; letter-spacing: -.5px; color: #fff;
+  text-shadow: 0 2px 10px rgba(0,0,0,.75), 0 0 2px rgba(0,0,0,.9); }
+.lc-word span { display: inline-block; margin-top: 2px; font-size: 12px; font-weight: 800; color: #e2e8f0;
+  background: rgba(15,23,42,.55); border-radius: 999px; padding: 2px 9px; }
+
+/* ---------- 4칸 진행 링(점) ---------- */
+.lc-ring { position: absolute; top: 76px; left: 0; right: 0; display: flex; justify-content: center; gap: 8px; pointer-events: none; }
+.lc-ring i { width: 26px; height: 5px; border-radius: 999px; background: rgba(255,255,255,.28); transition: background .2s; }
+.lc-ring i.now { background: #fbbf24; box-shadow: 0 0 8px rgba(251,191,36,.8); }
+.lc-ring i.done { background: #4ade80; }
+
+/* ---------- 수평 기준선(허리 높이) ---------- */
+.lc-level { position: absolute; left: 4%; right: 4%; top: 62%; border-top: 1.5px dashed rgba(125,211,252,.75); pointer-events: none; }
+.lc-level span { position: absolute; right: 0; top: -16px; font-size: 9.5px; font-weight: 800; color: #bae6fd;
+  background: rgba(3,20,38,.6); border-radius: 6px; padding: 1px 6px; }
+
+/* ---------- 녹화 표시 ---------- */
+.lc-rec { position: absolute; left: 10px; bottom: 10px; background: rgba(2,6,23,.72); border-radius: 12px;
+  padding: 7px 10px; color: #fff; font-size: 11px; display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-items: center; max-width: 62%; }
+.lc-rec[hidden] { display: none !important; }
+.lc-rec b { color: #f87171; font-size: 11px; letter-spacing: .5px; }
+.lc-rec span { font-size: 11px; color: #e2e8f0; }
+.lc-rec em { grid-column: 1 / -1; display: block; height: 4px; border-radius: 99px; background: rgba(255,255,255,.2); overflow: hidden; font-style: normal; }
+.lc-rec em i { display: block; height: 100%; width: 0; background: #f87171; transition: width .2s linear; }
+
+/* ---------- 좁은 방 안내 ---------- */
+.lc-narrow { position: absolute; left: 12px; right: 12px; bottom: 12px; background: rgba(15,23,42,.94);
+  border: 1px solid rgba(251,191,36,.55); border-radius: 14px; padding: 12px; color: #fff; }
+.lc-narrow[hidden] { display: none !important; }
+.lc-narrow b { display: block; font-size: 13px; margin-bottom: 4px; }
+.lc-narrow span { display: block; font-size: 11.5px; color: #cbd5e1; line-height: 1.45; }
+.lc-narrow div { display: flex; gap: 8px; margin-top: 10px; }
+.lc-narrow button { flex: 1 1 0; border: 0; border-radius: 10px; padding: 9px 8px; font-size: 12px; font-weight: 800; }
+.lc-narrow .lc-primary { background: #0f766e; color: #fff; }
+.lc-narrow .lc-ghost { background: rgba(255,255,255,.14); color: #fff; }
+
+/* ---------- 칩 5개(2열 + 마지막 한 줄) ---------- */
+.lc-chips .lc-chip:nth-child(5) { grid-column: 1 / -1; }
+
+/* ---------- 검토 패널 ---------- */
+.lc-review { position: absolute; inset: 0; z-index: 6; background: #0b1220; display: none;
+  flex-direction: column; padding: max(10px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); overflow: auto; -webkit-overflow-scrolling: touch; }
+.lc-review.on { display: flex; }
+.lc-rv-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.lc-rv-head b { font-size: 14px; color: #fff; }
+.lc-rv-head .lc-x { margin-left: auto; border: 0; background: rgba(255,255,255,.14); color: #fff; border-radius: 9px; padding: 7px 11px; font-size: 12px; font-weight: 700; }
+.lc-review video { width: 100%; max-height: 34vh; background: #000; border-radius: 12px; object-fit: contain; }
+.lc-review video[hidden] { display: none !important; }
+.lc-meta { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 5px; }
+.lc-meta li { display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  background: rgba(255,255,255,.06); border-radius: 9px; padding: 7px 10px; font-size: 11.5px; color: #cbd5e1; }
+.lc-meta li b { font-size: 11.5px; color: #e2e8f0; text-align: right; }
+.lc-meta li.ok b { color: #86efac; }
+.lc-meta li.bad { background: rgba(248,113,113,.14); }
+.lc-meta li.bad b { color: #fca5a5; }
+.lc-verdict { margin: 10px 0 0; font-size: 12px; line-height: 1.55; color: #e2e8f0;
+  background: rgba(255,255,255,.06); border-radius: 10px; padding: 10px; }
+.lc-verdict.ok { background: rgba(34,197,94,.14); color: #bbf7d0; }
+.lc-verdict.bad { background: rgba(248,113,113,.14); color: #fecaca; }
+.lc-verdict b { color: #fff; }
+.lc-verdict .tiny { color: #94a3b8; font-size: 10.5px; }
+.lc-rv-foot { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 12px; }
+.lc-rv-foot button { flex: 1 1 46%; border: 0; border-radius: 12px; padding: 12px 8px; font-size: 13px; font-weight: 800; }
+.lc-rv-foot .lc-primary { background: #0f766e; color: #fff; }
+.lc-rv-foot .lc-ghost { background: rgba(255,255,255,.14); color: #fff; }
+
+/* ---------- 진입 버튼(촬영 단계 카드) ---------- */
+.lc-entry { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+  border: 1px solid #bfe6df; background: linear-gradient(180deg,#f0fdfa,#fff); color: #0f172a;
+  border-radius: 14px; padding: 12px 14px; margin: 0 0 12px; font-size: 14px; font-weight: 800; }
+.lc-entry .lc-entry-ic { font-size: 20px; line-height: 1; }
+.lc-entry small { display: block; font-size: 11px; font-weight: 600; color: #0f766e; margin-top: 2px; }
+.lc-entry:active { transform: scale(.995); }
+
+/* ---------- 결과 카드의 촬영 신뢰도 ---------- */
+.cap-line { margin: 0 0 10px; font-size: 12px; line-height: 1.5; color: #334155; background: #f8fafc;
+  border: 1px solid #e2e8f0; border-radius: 10px; padding: 9px 11px; }
+.cap-line b { color: #0f172a; }
+.cap-line.hi { border-color: #bfe6df; background: #f0fdfa; }
+.cap-line.lo { border-color: #fde0c8; background: #fff7ed; }
+.cap-line .tiny { color: #64748b; font-size: 10.5px; }
+
+@media (max-width: 360px) {
+  .lc-word b { font-size: 34px; }
+  .lc-chip { font-size: 10.5px; padding: 7px 8px; }
+}

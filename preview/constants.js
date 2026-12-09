@@ -36,7 +36,7 @@
    */
 
   /** 앱 버전 — 이 값 하나만 고칩니다. */
-  var VERSION = "0.8.3";
+  var VERSION = "0.9.0";
   /** 배포 채널 — preview 폴더는 preview, 운영 승격본은 beta. */
   var CHANNEL = "preview";
 

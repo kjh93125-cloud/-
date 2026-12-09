@@ -282,6 +282,15 @@
       mode: S.scan.mode || "scan",
       reliability: S.scan.reliability || "",
       gate: S.scan.gate ? { passed: S.scan.gate.passed || 0, maxErr: S.scan.gate.maxErr || 0 } : null,
+      /* v0.9.0 실시간 코치 촬영 메타 — 영상·프레임은 저장하지 않고 수치만 남깁니다. */
+      capture: S.scan.capture ? {
+        confidence: S.scan.capture.confidence || "",
+        reason: S.scan.capture.confidenceReason || "",
+        stagesPassed: S.scan.capture.stagesPassed || 0,
+        seconds: S.scan.capture.seconds || 0,
+        light: S.scan.capture.light == null ? null : S.scan.capture.light,
+        passed: !!S.scan.capture.passed
+      } : null,
       metrics: metricCopy(m),
       note: note || ""
     };

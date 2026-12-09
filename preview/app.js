@@ -1341,10 +1341,53 @@
   }
 
   /* ================= STEP 2 ================= */
+  /*@v090:entry 실시간 촬영 코치 진입 — 촬영 단계 카드에 버튼을 주입합니다(HTML 무수정). */
+  function injectLiveCoachEntry() {
+    var input = $("mediaInput");
+    if (!input || $("btnLiveCoach")) return;
+    var card = input.closest ? input.closest(".card") : null;
+    if (!card) return;
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = "btnLiveCoach";
+    btn.className = "lc-entry";
+    btn.innerHTML = '<span class="lc-entry-ic" aria-hidden="true">📸</span><span>코치와 함께 찍기' +
+      '<small>정면 → 45° → 측면 → 후면, 실시간으로 알려 드려요</small></span>';
+    btn.addEventListener("click", function () {
+      if (window.LiveCoach && window.LiveCoach.open) { window.LiveCoach.open(); return; }
+      toast("코치를 불러오지 못했습니다. 사진으로 진행해 주세요.");
+    });
+    var hint = card.querySelector(".hint");
+    var title = card.querySelector(".card-title");
+    if (hint && hint.parentNode === card) card.insertBefore(btn, hint.nextSibling);
+    else if (title && title.parentNode === card) card.insertBefore(btn, title.nextSibling);
+    else card.insertBefore(btn, card.firstChild);
+  }
+
+  /*@v090:live 코치 녹화본을 기존 영상 분석 파이프라인으로 넘깁니다. */
+  function runLiveCapture(file, meta) {
+    if (!file) return false;
+    S.files = [file];
+    S.source = "video";
+    S.scan = null; S.scanRun = false; S.rec = null; S.goal = null;
+    S.scanCapture = meta || null;
+    if ($("fileStatus")) {
+      $("fileStatus").textContent = meta && meta.seconds
+        ? "코치 촬영본: " + meta.seconds + "초 · " + (meta.stagesPassed || 0) + "/4 각도"
+        : "코치 촬영본을 분석합니다.";
+    }
+    if ($("btnAnalyze")) $("btnAnalyze").disabled = false;
+    goOnb("2b");
+    runScan("video");
+    return true;
+  }
+
   function bindStep2() {
+    injectLiveCoachEntry();
     $("mediaInput").addEventListener("change", function () {
       S.files = Array.prototype.slice.call(this.files || []);
       S.scan = null; S.scanRun = false; S.rec = null; S.goal = null;
+      S.scanCapture = null;
       if (!S.files.length) {
         $("fileStatus").textContent = "아직 선택한 파일이 없습니다.";
         S.source = null;
@@ -1541,6 +1584,8 @@
     if ($("btnScanCancel")) $("btnScanCancel").hidden = true;
     if ($("scanStall")) $("scanStall").hidden = true;
     S.scan = res;
+    /*@v090:capture 코치 촬영 메타를 결과·스캔 기록에 함께 남깁니다. */
+    if (S.scanCapture) res.capture = S.scanCapture;
     S.scanBusy = false;
     S.rec = null; S.goal = null;
     S.scanDone = res.engine === "mediapipe" && res.gate && res.gate.passed >= 4;
@@ -1590,6 +1635,17 @@
     }
     if (res.notes && res.notes.length) {
       html += '<div class="card tight"><p class="tiny" style="margin:0">' + res.notes.map(function (n) { return "· " + n; }).join("<br>") + '</p></div>';
+    }
+    /*@v090:확신도 코치 촬영이면 신뢰도와 사유 1줄을 결과 맨 위에 붙입니다. */
+    if (res.capture) {
+      var cf = res.capture.confidence || "보통";
+      var why = res.capture.confidenceReason || "";
+      /* 5각도 게이트는 실제 분석이 돈 경우에만 뜻이 있습니다(간이 모드는 0/5). */
+      var realScan = res.mode === "video" || res.mode === "photos" || res.mode === "mediapipe";
+      if (realScan && res.gate && res.gate.passed < 4) { cf = "낮음"; why = res.gate.passed + "/5 각도만 확보"; }
+      if (!realScan) why = "포즈 엔진을 못 써서 5각도 확인은 건너뜁니다 · " + why;
+      html = '<p class="cap-line ' + (cf === "높음" ? "hi" : cf === "낮음" ? "lo" : "") + '">🎯 촬영 신뢰도 <b>' + cf + '</b> · ' +
+        esc(why) + ' <span class="tiny">(코치 촬영 ' + (res.capture.seconds || 0) + '초 · ' + (res.capture.stagesPassed || 0) + '/4 각도)</span></p>' + html;
     }
     if (res.mode === "video" || res.mode === "photos" || res.mode === "fallback") {
       html += '<div class="btn-row" style="margin-bottom:14px">' +
@@ -4035,6 +4091,7 @@
     renderBA: renderBA, renderTimeline: renderTimeline, renderBodyStats: renderBodyStats,
     renderQuests: renderQuests, renderToday: renderToday, renderStep5: renderStep5, renderCustom: renderCustom,
     saveOnboarding: saveOnboarding, profile: profile, bmi: bmi, paramsAt: paramsAt,
+    runLiveCapture: runLiveCapture,
     TIMES: TIMES, TIME_LABEL: TIME_LABEL
   };
 
