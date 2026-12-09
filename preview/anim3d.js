@@ -1264,19 +1264,28 @@ export async function createAnim(container, opts) {
   if (VIEW_PICK) state.viewPick = VIEW_PICK;
   if (GUIDE_ON != null) state.guide = GUIDE_ON;
 
+  /* 지금 그려지는 자세의 yaw — 모캡 클립은 자기 yaw, 아니면 원형/첫 키 yaw.
+     yaw 는 원형 항목이 아니라 **키 안에** 있어서(P.yaw 는 v0.8.3까지 늘 undefined) 키 값을 같이 봅니다. */
+  function activeYaw() {
+    const P = POSES[state.pattern];
+    if (!P) return 0;
+    const clip = mocapClip(state.pattern);
+    if (clip) return clip.keys[0].p.yaw || 0;
+    const keyYaw = P.keys && P.keys[0] && P.keys[0].p && P.keys[0].p.yaw;
+    return P.yaw != null ? P.yaw : (keyYaw || 0);
+  }
+
   function applyView() {
     const P = POSES[state.pattern];
     if (!P) return;
     const mode = state.viewPick || defaultView(state.pattern, state.muscles);
     const base = (mode === "q34" && azFor(state.muscles, state.pattern) === 205) ? 205 : VIEWS[mode];
     /* v0.9.1 — 실제로 그려지는 yaw 로 카메라를 맞춥니다.
-       yaw 는 원형 항목이 아니라 **키 안에** 있어서(P.yaw 는 v0.8.3까지 늘 undefined) 이 값을
-       빼먹으면 엎드린 원형(푸시업·플랭크 등 yaw 90)이 측면이 아니라 머리·발끝 정면에서 보였습니다.
+       빼먹으면 엎드린 원형(푸시업·플랭크 등 yaw 90)이 측면이 아니라 머리·발끝 정면에서 보입니다.
        모캡 클립은 자기 yaw 를 들고 오므로 클립 것을 우선합니다. */
-    const clip = mocapClip(state.pattern);
-    const keyYaw = P.keys && P.keys[0] && P.keys[0].p && P.keys[0].p.yaw;
-    const yaw = clip ? (clip.keys[0].p.yaw || 0) : (P.yaw != null ? P.yaw : (keyYaw || 0));
+    const yaw = activeYaw();
     state.azTarget = base - yaw;
+    state.yawUsed = yaw;
     state.userRot = false;
   }
 
@@ -1621,6 +1630,9 @@ export async function createAnim(container, opts) {
     if (Math.abs(state.azTarget - state.az) > 0.4) {
       state.az += (state.azTarget - state.az) * 0.14;
     }
+    /* v0.9.1 — 클립이 늦게 도착하면 yaw 가 달라집니다(푸시업 절차적 90° vs 클립 0°).
+       사용자가 직접 돌려 보지 않았으면 시점을 다시 맞춥니다. */
+    if (!state.userRot && Math.abs(activeYaw() - (state.yawUsed || 0)) > 1e-6) applyView();
     const cur = sampleAt(state.phase);
     apply(cur);
     /* 동작의 "힘 쓰는 지점"에서 한 번 — 0.5배속이면 간격도 같이 늘어납니다.
