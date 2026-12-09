@@ -1020,12 +1020,13 @@ export async function createAnim(container, opts) {
     abdomen.rotation.x = (p.abdomen != null ? p.abdomen : (p.lean || 0) * 0.45) * D2R;
     chest.rotation.x = (p.chest != null ? p.chest : (p.lean || 0) * 0.55) * D2R;
     neck.rotation.x = (p.head || 0) * D2R;
-    armUL.rotation.set(-p.shL[0] * D2R, p.shL[2] * D2R, -p.shL[1] * D2R);
-    armUR.rotation.set(-p.shR[0] * D2R, p.shR[2] * D2R, p.shR[1] * D2R);
+    /* z 회전 부호: 왼쪽(+x)은 +, 오른쪽(−x)은 − 여야 몸 밖(벌림)으로 갑니다. */
+    armUL.rotation.set(-p.shL[0] * D2R, p.shL[2] * D2R, p.shL[1] * D2R);
+    armUR.rotation.set(-p.shR[0] * D2R, -p.shR[2] * D2R, -p.shR[1] * D2R);
     armFL.rotation.x = -p.elbowL * D2R;
     armFR.rotation.x = -p.elbowR * D2R;
-    thighL.rotation.set(-p.hipL[0] * D2R, p.hipL[2] * D2R, -p.hipL[1] * D2R);
-    thighR.rotation.set(-p.hipR[0] * D2R, p.hipR[2] * D2R, p.hipR[1] * D2R);
+    thighL.rotation.set(-p.hipL[0] * D2R, p.hipL[2] * D2R, p.hipL[1] * D2R);
+    thighR.rotation.set(-p.hipR[0] * D2R, -p.hipR[2] * D2R, -p.hipR[1] * D2R);
     shinL.rotation.x = p.kneeL * D2R;
     shinR.rotation.x = p.kneeR * D2R;
 
