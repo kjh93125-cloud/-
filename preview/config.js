@@ -41,7 +41,13 @@ window.APP_CONFIG = {
     ],
     modelUrl: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task",
     maxFrames: 32,          // 영상에서 뽑을 최대 프레임 수
-    frameMaxWidth: 720,     // 분석용 프레임 가로 상한
+    frameMaxWidth: 1080,    // 분석용 프레임 가로 상한 — 0.9.2: 720 → 1080(픽셀당 오차 1/1.5)
+    frameMaxHeight: 1920,   // 세로 영상 세로 상한(가로 상한과 같은 배율)
+    requirePortrait: true,  // 세로 촬영 강제 — 실시간 코치가 가로 화면 촬영을 통과시키지 않습니다
+    subpixel: { lo: 0.2, hi: 0.8 },  // 마스크 경계 가중 구간(0.5 하드 임계 대신) — 서브픽셀 폭
+    edgeMarginPx: 1.0,      // 마스크가 화면 경계 이 거리 안에 닿으면 프레이밍 실패(상·하·좌·우)
+    medianMaxFrames: 6,     // 각도별 중앙값 계측에 쓰는 최대 프레임 수
+    engineReuseLimit: 1,    // 스캔 1회당 엔진 재생성 — 연속 스캔 시 GPU 컨텍스트 사망 방지
     maxVideoSeconds: 60,
     stallMs: 20000,         // 진행 표시가 이 시간 동안 멈추면 '응답 없음' 안내 + 취소
     timeoutMs: 120000,      // 분석 전체 상한 — 넘으면 자동 취소

@@ -1621,6 +1621,9 @@
       html = '<div class="notice warn"><span>⏭</span><span><b>촬영 없이 진행 중</b> · 원할 때 언제든 스캔을 추가할 수 있습니다. 아래 비율은 입력 1문항으로 계산한 <b>예시 값</b>입니다.</span></div>';
     } else if (res.mode === "fallback") {
       html = '<div class="notice warn"><span>⚠️</span><span>포즈 엔진을 불러오지 못해 <b>간이 모드</b>로 진행합니다. 측정값이 아니며, 다시 시도하면 정상 분석으로 바뀝니다.</span></div>';
+    } else if (!res.metrics && (res.mode === "video" || res.mode === "photos")) {
+      html = '<div class="notice warn"><span>📐</span><span><b>비율을 표시하지 않았습니다</b> — 정면·후면 실루엣을 읽지 못했습니다(예시값으로 채우지 않음). ' +
+        (res.notes && res.notes.length ? esc(res.notes[0]) : '전신이 들어오게 다시 찍어 주세요.') + '</span></div>';
     } else if (res.gate.passed === 5) {
       html = '<div class="notice ok"><span>✅</span><span><b>5각도 확보</b> · 품질 확인 통과 (최대 각도 오차 ' + res.gate.maxErr + '°, 허용 12°) · 이번 스캔 신뢰도 <b>' + res.reliability + '</b></span></div>';
     } else {
@@ -2032,10 +2035,12 @@
   function renderGoalPicker() {
     var el = $("onbGoal");
     if (!el) return;
-    if (!S.scan || !S.scan.metrics) {
+    if (!S.scan) {
       S.scan = window.Analysis.selfReport(profile(), S.selfState || "normal");
     }
-    if (!S.rec) S.rec = window.Recommend.build(S.scan.metrics, profile());
+    /* #5 계측 실패 스캔을 자가 기록으로 바꿔치기하지 않습니다 — 목표 계산만 예시를 씁니다. */
+    var goalBase = (S.scan && S.scan.metrics) ? S.scan.metrics : window.Analysis.selfReport(profile(), S.selfState || "normal").metrics;
+    if (!S.rec) S.rec = window.Recommend.build(goalBase, profile());
     var rec = S.rec;
     var goals = rec.all.map(function (g) {
       var on = S.goal && S.goal.id === g.id ? " sel" : "";
@@ -2121,8 +2126,12 @@
   /* ================= STEP 4 ================= */
   function renderStep4() {
     if (!S.scan) { S.scan = window.Analysis.demo(profile()); }
-    if (!S.scan.metrics) S.scan.metrics = window.Analysis.selfReport(profile(), S.selfState || "normal").metrics;
-    if (!S.rec) S.rec = window.Recommend.build(S.scan.metrics, profile());
+    /* #5 계측 실패한 실제 스캔은 예시값으로 채우지 않습니다(숫자 대신 재촬영 안내). */
+    var noMeasure = !S.scan.metrics && (S.scan.mode === "video" || S.scan.mode === "photos");
+    if (!S.scan.metrics && !noMeasure) S.scan.metrics = window.Analysis.selfReport(profile(), S.selfState || "normal").metrics;
+    /* 추천 계산만은 자가 상태 예시를 씩니다 — 화면에는 측정값으로 표시하지 않습니다. */
+    var recBase = S.scan.metrics || window.Analysis.selfReport(profile(), S.selfState || "normal").metrics;
+    if (!S.rec) S.rec = window.Recommend.build(recBase, profile());
 
     renderBanner();
     renderMetrics();
@@ -2134,6 +2143,13 @@
       pick4.hidden = !skipMode;
       if (!pick4.hidden) renderShapePick(pick4, true);
     }
+
+    if (noMeasure) {
+      /* 비율 숫자가 있는 추천·카탈로그는 감춥니다(비교·추천은 재촬영 뒤에). */
+      recSections(true);
+      return;
+    }
+    recSections(false);
 
     var p = S.rec.primary;
     $("recPrimary").innerHTML =
@@ -2182,9 +2198,33 @@
     }).join("");
   }
 
+  /* #5 계측 실패 스캔에서는 추천·카탈로그 블록 전체(제목 포함)를 접습니다. */
+  function recSections(hide) {
+    var anchor = null;
+    Array.prototype.forEach.call(document.querySelectorAll(".acc-body h3.sec"), function (h) {
+      if ((h.textContent || "").indexOf("1순위 추천") >= 0) anchor = h;
+    });
+    if (!anchor) return;
+    var el = anchor;
+    while (el) {
+      if (el.nodeType === 1) {
+        el.hidden = !!hide;
+        if (el.id === "catalog") {
+          var nx = el.nextElementSibling;
+          if (nx && nx.tagName === "P") { nx.hidden = !!hide; break; }
+        }
+      }
+      el = el.nextElementSibling;
+    }
+  }
+
   function renderBanner() {
     var b = $("modeBanner"), m = S.scan.mode;
-    if (m === "skip") {
+    if (!S.scan.metrics && (m === "video" || m === "photos")) {
+      b.innerHTML = '<div class="notice warn" style="margin-bottom:14px"><span>📐</span><span><b>이번 스캔은 측정값이 없습니다</b> — 정면·후면 실루엣을 읽지 못해 비율을 표시하지 않았습니다(예시값으로 채우지 않음). ' +
+        '<button type="button" class="ghost" id="bannerScan" style="padding:2px 4px;font-size:12px;font-weight:800;color:#0f766e">다시 찍기 →</button>' +
+        ' 또는 체형 그림으로 출발선을 고를 수 있습니다.</span></div>';
+    } else if (m === "skip") {
       b.innerHTML = '<div class="notice warn" style="margin-bottom:14px"><span>⏭</span><span><b>촬영 없이 진행 중</b>' + (shapeName() ? " · 출발선 '" + shapeName() + "'" : "") + ' · 예시 비율입니다. 바꾸고 싶으면 체형 탭의 추천 근거에서 다시 고르고, 실제 비율을 원하면 <button type="button" class="ghost" id="bannerScan" style="padding:2px 4px;font-size:12px;font-weight:800;color:#0f766e">스캔 추가하기 →</button></span></div>';
     } else if (m === "demo") {
       b.innerHTML = '<div class="notice" style="margin-bottom:14px"><span>🎬</span><span>샘플 데모로 보고 있습니다. 실제 내 기록으로 바꾸려면 <button type="button" class="ghost" id="bannerScan" style="padding:2px 4px;font-size:12px;font-weight:800;color:#0f766e">영상·사진 올리기 →</button></span></div>';
@@ -2203,6 +2243,29 @@
 
   function renderMetrics() {
     var m = S.scan.metrics || {};
+    /* #5 정면 미검출이면 비율을 채우지 않습니다 — 예시값으로 메우지 않고 재촬영으로 보냅니다. */
+    if (!S.scan.metrics && (S.scan.mode === "video" || S.scan.mode === "photos")) {
+      $("metricGrid").innerHTML = '<div class="notice warn" style="grid-column:1/-1"><span>📐</span><span>' +
+        '<b>이번 스캔은 비율을 표시하지 않습니다</b><br>' +
+        '<span class="tiny">정면·후면 실루엣을 읽지 못했습니다. 예시값으로 채우지 않고, 다시 찍으면 같은 화면에서 바로 계산합니다.</span>' +
+        '<div class="btn-row" style="margin:8px 0 0">' +
+          '<button type="button" class="btn btn-primary btn-sm" id="metricRetake">다시 찍기</button>' +
+          '<button type="button" class="btn btn-outline btn-sm" id="metricLive">코치와 함께 찍기</button>' +
+        '</div></span></div>';
+      var mr = $("metricRetake");
+      if (mr) mr.addEventListener("click", function () { goOnb(2); });
+      var ml = $("metricLive");
+      if (ml) ml.addEventListener("click", function () {
+        goOnb(2);
+        setTimeout(function () { if (window.LiveCoach) { try { window.LiveCoach.open(); } catch (e) { console.warn("[app] 선택 기능 실패", e && e.message); } } }, 120);
+      });
+      var badge0 = $("reliabilityBadge");
+      badge0.textContent = "신뢰도 낮음 · 미검출";
+      badge0.className = "badge warn";
+      $("reliabilityLine").textContent = "측정값이 없어 비율·체형 그림은 비어 있습니다. 다시 찍으면 바로 계산합니다.";
+      $("reliabilityNote").textContent = "폰을 세로로 세우고 2m 거리에서 머리 위 여백 10~15%, 발끝까지 보이게 찍어 주세요.";
+      return;
+    }
     var items = [
       ["어깨/허리 폭 (SWR)", fmt(m.swr, 2), ""],
       ["어깨/골반 폭비", fmt(m.shoulderHip, 2), ""],
@@ -2228,7 +2291,9 @@
       $("reliabilityNote").textContent = "";
     } else {
       $("reliabilityLine").textContent = "이번 스캔 신뢰도: " + rel + " · 절대 cm는 쓰지 않고 비율·추세만 봅니다.";
-      $("reliabilityNote").textContent = "같은 조건(같은 거리·조명·복장)에서 다시 찍은 값과 비교할 때 의미가 생깁니다.";
+      var land = S.scan.frame && S.scan.frame.portrait === false;
+      $("reliabilityNote").textContent = (land ? "가로로 찍힌 영상입니다. 폰을 세로로 세우면 인물이 화면을 크게 채워 정확도가 올라갑니다. " : "") +
+        "같은 조건(같은 거리·조명·복장)에서 다시 찍은 값과 비교할 때 의미가 생깁니다.";
     }
   }
 

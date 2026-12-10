@@ -10,6 +10,23 @@
   var CFG = window.APP_CONFIG;
   var A = CFG.analysis;
 
+  /* ============================================================
+     측정 신뢰도 6종 (v0.9.2) — 기본값은 config.js analysis.* 에서 옵니다.
+     #1 경계 접촉 프레이밍 게이트 / #2 각도별 중앙값 / #3 서브픽셀 마스크
+     #4 분석 폭 1080·세로 촬영 / #5 미검출 시 비율 표시 금지 / #6 엔진 1회당 재생성
+     ============================================================ */
+  var SUB = { lo: 0.2, hi: 0.8 };
+  if (A.subpixel) {
+    if (A.subpixel.lo != null) SUB.lo = Math.max(0, Math.min(0.5, Number(A.subpixel.lo)));
+    if (A.subpixel.hi != null) SUB.hi = Math.max(SUB.lo + 0.05, Math.min(1, Number(A.subpixel.hi)));
+  }
+  var EDGE_PX = A.edgeMarginPx != null ? A.edgeMarginPx : 1.0;
+  var MEDIAN_MAX = Math.max(1, A.medianMaxFrames || 6);
+  var FRAME_MAX = A.frameMaxWidth || 720;
+  var lastDims = { w: 0, h: 0 };
+  var dbgInfo = { fail: "", mask: null, lm: null };
+  function lastCanvasDims() { return lastDims; }
+
   var LM = {
     nose: 0, lEye: 2, rEye: 5, lEar: 7, rEar: 8,
     lSh: 11, rSh: 12, lEl: 13, rEl: 14, lWr: 15, rWr: 16,
@@ -85,6 +102,27 @@
     return loading;
   }
 
+  /* #6 엔진 정리 — 스캔 1회가 끝나면 GPU 컨텍스트를 놓습니다.
+     한 페이지에서 5~8회 연속 돌리면 GPU 컨텍스트가 죽어 이후 검출이 모두 no_pose 로
+     떨어지는 문제(1차 실험 실측)를 막기 위해 다음 스캔은 엔진을 새로 만듭니다. */
+  function dispose() {
+    try { if (engine && engine.close) engine.close(); } catch (e) { console.warn("[analysis] 엔진 정리 실패", e && e.message); }
+    engine = null;
+    loading = null;
+    engineMeta.delegate = "";
+    return true;
+  }
+
+  /* no_pose 한 번은 GPU 컨텍스트 사망일 수 있으니 엔진을 새로 만들어 1회만 재시도 */
+  function withEngineRetry(fn) {
+    return fn().catch(function (err) {
+      var msg = String(err && err.message || err);
+      if (msg !== "no_pose") throw err;
+      dispose();
+      return fn();
+    });
+  }
+
   /* ---------------- media helpers ---------------- */
   function once(el, ev, timeout) {
     return new Promise(function (resolve, reject) {
@@ -152,6 +190,21 @@
   }
 
   /* ---------------- mask measurement ---------------- */
+  /* 마스크 값 0~1. 0.2 이상이면 실루엣으로 보고(0.2~0.8 가중 구간),
+     0.5 교차점을 선형 보간해 반픽셀 단위의 폭을 얻습니다.
+     → 하드 0.5 임계값과 같은 절대 기준을 유지한 채(스캔 이력과 이어짐)
+       조건마다 경계가 1~2px 튀는 양자화 오차를 없앱니다. */
+  function crossL(data, base, l) {
+    var v = data[base + l], vo = l > 0 ? data[base + l - 1] : 0;
+    if (l > 0 && v > vo) return (l - 1) + (0.5 - vo) / (v - vo);
+    return l - 0.5;
+  }
+  function crossR(data, base, r, mw) {
+    var v = data[base + r], vo = r < mw - 1 ? data[base + r + 1] : 0;
+    if (r < mw - 1 && v > vo) return r + (v - 0.5) / (v - vo);
+    return r + 0.5;
+  }
+
   function rowRun(data, mw, mh, y, cx) {
     y = clamp(Math.round(y), 0, mh - 1);
     cx = clamp(Math.round(cx), 0, mw - 1);
@@ -168,30 +221,62 @@
     var l = start, r = start;
     while (l > 0 && data[base + l - 1] > 0.5) l--;
     while (r < mw - 1 && data[base + r + 1] > 0.5) r++;
-    return { w: r - l + 1, l: l, r: r };
+    var w = crossR(data, base, r, mw) - crossL(data, base, l);
+    return { w: w, l: l, r: r, wpx: r - l + 1 };
   }
 
   function measureMask(mask, lm) {
-    if (!mask || !mask.getAsFloat32Array) return null;
+    if (!mask || !mask.getAsFloat32Array) { dbgInfo.fail = "no_mask"; return null; }
     var data, mw, mh;
     try { data = mask.getAsFloat32Array(); mw = mask.width; mh = mask.height; }
-    catch (e) { return null; }
-    if (!data || !mw || !mh) return null;
+    catch (e) { dbgInfo.fail = "mask_read"; return null; }
+    if (!data || !mw || !mh) { dbgInfo.fail = "mask_empty"; return null; }
+    dbgInfo.fail = ""; dbgInfo.mask = { w: mw, h: mh };
 
+    /* 존재 판정은 0.2(부드러운 헤일로 포함), 실루엣 기준선은 0.5,
+       '단단히 닿음'은 0.8(0.2~0.8 가중 구간) — 경계 오탐을 줄입니다. */
+    var LO = Math.max(0.05, Math.min(0.5, SUB.lo));
     var top = -1, bot = -1, left = mw, right = -1, count = 0;
+    var rowMax = new Float32Array(mh);
     for (var y = 0; y < mh; y++) {
       var base = y * mw;
+      var rmax = 0;
       for (var x = 0; x < mw; x++) {
-        if (data[base + x] > 0.5) {
-          count++;
-          if (top < 0) top = y;
-          bot = y;
-          if (x < left) left = x;
-          if (x > right) right = x;
-        }
+        var v = data[base + x];
+        if (v <= LO) continue;
+        count++;
+        if (v > rmax) rmax = v;
+        if (top < 0) top = y;
+        bot = y;
+        if (x < left) left = x;
+        if (x > right) right = x;
       }
+      rowMax[y] = rmax;
     }
-    if (count < 100 || bot <= top) return null;
+    if (count < 100 || bot <= top) { dbgInfo.fail = "mask_small:" + count; return null; }
+
+    /* 실루엣이 실제로 서 있는 위·아래 행(가중치 0.5 이상)만 신장에 씁니다 */
+    var topS = -1, botS = -1;
+    for (var ry = top; ry <= bot; ry++) { if (rowMax[ry] >= 0.5) { if (topS < 0) topS = ry; botS = ry; } }
+    if (topS < 0 || botS <= topS) { dbgInfo.fail = "mask_flat"; return null; }
+    top = topS; bot = botS;
+
+    /* 서브픽셀 신장 — 위·아래 0.5 교차점 보간(이전 값과 같은 절대 기준) */
+    var tv = rowMax[top], tvp = top > 0 ? rowMax[top - 1] : 0;
+    var yTop = (top > 0 && tv > tvp) ? (top - 1) + (0.5 - tvp) / (tv - tvp) : top - 0.5;
+    var bv = rowMax[bot], bvn = bot < mh - 1 ? rowMax[bot + 1] : 0;
+    var yBot = (bot < mh - 1 && bv > bvn) ? bot + (bv - 0.5) / (bv - bvn) : bot + 0.5;
+    var pxH = yBot - yTop;
+
+    /* 화면 경계 접촉(#1) — 경계 행/열에 실루엣(0.5 이상)이 닿았는가 */
+    function borderMaxRow(yy) { var b = yy * mw, mx = 0; for (var xx = 0; xx < mw; xx++) { var q = data[b + xx]; if (q > mx) mx = q; } return mx; }
+    function borderMaxCol(xx) { var mx = 0; for (var yy2 = 0; yy2 < mh; yy2++) { var q = data[yy2 * mw + xx]; if (q > mx) mx = q; } return mx; }
+    var SOLID = Math.max(0.5, Math.min(1, SUB.hi));
+    var eTop = top <= EDGE_PX && borderMaxRow(0) >= SOLID;
+    var eBot = bot >= mh - 1 - EDGE_PX && borderMaxRow(mh - 1) >= SOLID;
+    var eLeft = left <= EDGE_PX && borderMaxCol(0) >= SOLID;
+    var eRight = right >= mw - 1 - EDGE_PX && borderMaxCol(mw - 1) >= SOLID;
+    var edgeTouch = eTop || eBot || eLeft || eRight;
 
     var W = mw, H = mh;
     function px(k) { return { x: lm[k].x * W, y: lm[k].y * H }; }
@@ -200,33 +285,56 @@
     var hipY = (lhp.y + rhp.y) / 2;
     var kneeY = (px(LM.lKnee).y + px(LM.rKnee).y) / 2;
     var cx = (lhp.x + rhp.x) / 2;
-    if (shoulderY >= hipY - 4 || hipY >= kneeY - 4) return null;
+    if (shoulderY >= hipY - 4 || hipY >= kneeY - 4) { dbgInfo.fail = "torso_invalid"; return null; }
 
-    var pxH = bot - top + 1;
     var shoulderSpan = Math.abs(rsh.x - lsh.x);
     var hipJointSpan = Math.abs(rhp.x - lhp.x);
 
-    var waist = null, spanY = hipY - shoulderY;
-    for (var yy = Math.round(shoulderY + 0.95 * spanY); yy > shoulderY + 0.45 * spanY; yy -= 2) {
-      var rr = rowRun(data, mw, mh, yy, cx);
-      if (rr && (waist === null || rr.w < waist.w)) waist = { w: rr.w, y: yy };
+    /* 행 폭 배열 → 3행 중앙값. 단일 행의 최소/최대(잡음 고르기) 대신
+       이웃 행까지의 중앙값으로 고른 뒤 극값을 잡습니다(#2 중앙값 계측). */
+    function smooth3(arr, i) {
+      var s3 = [];
+      for (var k = i - 1; k <= i + 1; k++) if (k >= 0 && k < arr.length && arr[k] != null) s3.push(arr[k]);
+      if (!s3.length) return null;
+      s3.sort(function (a, b) { return a - b; });
+      return s3.length % 2 ? s3[Math.floor(s3.length / 2)] : (s3[s3.length / 2 - 1] + s3[s3.length / 2]) / 2;
+    }
+    function bandWidths(y0, y1) {
+      var arr = [];
+      var ys = Math.round(y0), ye = Math.round(y1);
+      for (var yy = ys; yy <= ye; yy++) {
+        var rr = rowRun(data, mw, mh, yy, cx);
+        arr.push(rr ? rr.w : null);
+      }
+      return arr;
+    }
+    var spanY = hipY - shoulderY;
+    var waist = null;
+    var waistArr = bandWidths(shoulderY + 0.45 * spanY, shoulderY + 0.95 * spanY);
+    for (var wi = 0; wi < waistArr.length; wi++) {
+      var ws = smooth3(waistArr, wi);
+      if (ws != null && (waist === null || ws < waist.w)) waist = { w: ws, y: Math.round(shoulderY + 0.45 * spanY) + wi };
     }
     var chest = null;
-    for (var yc = Math.round(shoulderY + 0.20 * spanY); yc <= shoulderY + 0.40 * spanY; yc += 2) {
-      var rc = rowRun(data, mw, mh, yc, cx);
-      if (rc && (chest === null || rc.w > chest.w)) chest = { w: rc.w, y: yc };
+    var chestArr = bandWidths(shoulderY + 0.20 * spanY, shoulderY + 0.40 * spanY);
+    for (var ci = 0; ci < chestArr.length; ci++) {
+      var cs = smooth3(chestArr, ci);
+      if (cs != null && (chest === null || cs > chest.w)) chest = { w: cs, y: Math.round(shoulderY + 0.20 * spanY) + ci };
     }
     var hip = null;
-    for (var yh = Math.round(hipY); yh < kneeY; yh += 2) {
-      var rh = rowRun(data, mw, mh, yh, cx);
-      if (rh && (hip === null || rh.w > hip.w)) hip = { w: rh.w, y: yh };
+    var hipArr = bandWidths(hipY, kneeY);
+    for (var hi = 0; hi < hipArr.length; hi++) {
+      var hs = smooth3(hipArr, hi);
+      if (hs != null && (hip === null || hs > hip.w)) hip = { w: hs, y: Math.round(hipY) + hi };
     }
     var thigh = null;
     if (hip) {
-      var rt = rowRun(data, mw, mh, (hip.y + kneeY) / 2, cx);
-      thigh = rt ? rt.w : null;
+      var tMid = Math.round((hip.y + kneeY) / 2);
+      var tArr = [rowRun(data, mw, mh, tMid - 1, cx), rowRun(data, mw, mh, tMid, cx), rowRun(data, mw, mh, tMid + 1, cx)]
+        .map(function (r) { return r ? r.w : null; });
+      thigh = smooth3(tArr, 1);
     }
-    if (!waist || !hip) return null;
+    if (!waist || !hip) { dbgInfo.fail = "no_waist_or_hip"; return null; }
 
     var aspect = W / H;
     function tilt(a, b) {
@@ -251,12 +359,14 @@
       shoulderFrac: shoulderSpan / pxH,
       waistFrac: waist.w / pxH,
       hipFrac: hip.w / pxH,
-      legRatio: (bot - hipY) / pxH,
+      legRatio: (yBot - hipY) / pxH,
       swr: waist.w > 0 ? shoulderSpan / waist.w : null,
       shoulderHip: hipJointSpan > 0 ? shoulderSpan / hipJointSpan : null,
       torsoRatio: chest && chest.w ? chest.w / waist.w : null,
       shoulderTilt: shTilt,
       hipTilt: hipTilt,
+      edge: { top: eTop, bottom: eBot, left: eLeft, right: eRight },
+      edgeTouch: edgeTouch,
       maskBox: { top: top, bot: bot, left: left, right: right, count: count, w: mw, h: mh }
     };
   }
@@ -285,7 +395,9 @@
     var span = Math.abs(lm[LM.rSh].x - lm[LM.lSh].x);
     var faceVis = (vis(lm, LM.nose) + vis(lm, LM.lEye) + vis(lm, LM.rEye) + vis(lm, LM.lEar) + vis(lm, LM.rEar)) / 5;
     var core = Math.min(vis(lm, LM.lSh), vis(lm, LM.rSh), vis(lm, LM.lHip), vis(lm, LM.rHip), vis(lm, LM.lAnk), vis(lm, LM.rAnk));
-    return { span: span, faceVis: faceVis, coreVis: core };
+    /* 계측에 실제로 쓰는 몸통 관절(어깨·골반) 가시성 — 발목 가시성은 계측에 필요 없습니다 */
+    var trunk = Math.min(vis(lm, LM.lSh), vis(lm, LM.rSh), vis(lm, LM.lHip), vis(lm, LM.rHip));
+    return { span: span, faceVis: faceVis, coreVis: core, trunkVis: trunk };
   }
 
   function detectFrame(lm, canvas, idx) {
@@ -303,6 +415,7 @@
       span: st.span,
       faceVis: st.faceVis,
       coreVis: st.coreVis,
+      trunkVis: st.trunkVis,
       dz: dz,
       sharp: sharpenScore(canvas),
       m: m,
@@ -312,6 +425,10 @@
   }
 
   function analyzeVideo(file, hooks) {
+    return withEngineRetry(function () { return analyzeVideoOnce(file, hooks); });
+  }
+
+  function analyzeVideoOnce(file, hooks) {
     var hooksS = hooks || {};
     return load(hooksS.onStage).then(function () {
       return new Promise(function (resolve, reject) {
@@ -346,9 +463,10 @@
           dur = Math.min(dur, A.maxVideoSeconds);
           var vw = v.videoWidth, vh = v.videoHeight;
           if (!vw || !vh) return finish(new Error("video_read_failed"));
-          var scale = Math.min(1, A.frameMaxWidth / vw);
+          var scale = Math.min(1, FRAME_MAX / vw, (A.frameMaxHeight || 1920) / vh);
           canvas = makeCanvas(vw * scale, vh * scale);
           ctx = canvas.getContext("2d", { willReadFrequently: true });
+          lastDims = { w: canvas.width, h: canvas.height };
 
           var step = Math.max(0.18, dur / A.maxFrames);
           var times = [];
@@ -380,11 +498,13 @@
         }).catch(function () { finish(new Error("video_read_failed")); });
       });
     }).then(function (frames) {
+      var dims = lastCanvasDims();
       try {
-        return finalize(frames, { temporal: true, mode: "video" });
+        return finalize(frames, { temporal: true, mode: "video", frameW: dims.w, frameH: dims.h, qaFramingBypass: !!hooksS.qaFramingBypass });
       } finally {
         /* finalize 뒤에는 프레임 배열을 붙들지 않습니다(참조 즉시 해제). */
         frames.length = 0;
+        dispose();   /* #6 — 다음 스캔은 새 엔진으로 시작 */
       }
     });
   }
@@ -400,6 +520,10 @@
   }
 
   function analyzeImages(files, hooks) {
+    return withEngineRetry(function () { return analyzeImagesOnce(files, hooks); });
+  }
+
+  function analyzeImagesOnce(files, hooks) {
     var hooksS = hooks || {};
     return load(hooksS.onStage).then(function () {
       var list = Array.prototype.slice.call(files).filter(function (f) { return /^image\//.test(f.type); }).slice(0, 5);
@@ -410,8 +534,9 @@
         chain = chain.then(function () {
           /*@v070:abort*/ if (hooksS.cancelled && hooksS.cancelled()) return Promise.reject(new Error("aborted"));
           return loadImage(file).then(function (o) {
-            var scale = Math.min(1, A.frameMaxWidth / o.img.width);
+            var scale = Math.min(1, FRAME_MAX / o.img.width, (A.frameMaxHeight || 1920) / o.img.height);
             var canvas = makeCanvas(o.img.width * scale, o.img.height * scale);
+            lastDims = { w: canvas.width, h: canvas.height };
             canvas.getContext("2d", { willReadFrequently: true }).drawImage(o.img, 0, 0, canvas.width, canvas.height);
             var f = detectFrame(null, canvas, i);
             if (f) { f.t = i; delete f.lm; frames.push(f); }
@@ -424,7 +549,12 @@
       });
       return chain.then(function () { return frames; });
     }).then(function (frames) {
-      return finalize(frames, { temporal: false, mode: "photos" });
+      var dims = lastCanvasDims();
+      try {
+        return finalize(frames, { temporal: false, mode: "photos", frameW: dims.w, frameH: dims.h, qaFramingBypass: !!hooksS.qaFramingBypass });
+      } finally {
+        dispose();   /* #6 — 다음 스캔은 새 엔진으로 시작 */
+      }
     });
   }
 
@@ -452,6 +582,23 @@
 
   function angDiff(a, b) { return Math.abs(((a - b + 540) % 360) - 180); }
 
+  function median(arr) {
+    var s = (arr || []).filter(function (x) { return typeof x === "number" && isFinite(x); }).sort(function (a, b) { return a - b; });
+    if (!s.length) return null;
+    var i = Math.floor(s.length / 2);
+    return s.length % 2 ? s[i] : (s[i - 1] + s[i]) / 2;
+  }
+
+  /* 사분위 범위/중앙값 — 스캔 1회 안에서 프레임이 얼마나 흔들렸는지 */
+  function spreadPct(arr) {
+    var s = (arr || []).filter(function (x) { return typeof x === "number" && isFinite(x); }).sort(function (a, b) { return a - b; });
+    if (s.length < 2) return 0;
+    var q1 = s[Math.floor((s.length - 1) * 0.25)];
+    var q3 = s[Math.floor((s.length - 1) * 0.75)];
+    var med = median(s);
+    return med ? Math.abs((q3 - q1) / med) * 100 : 0;
+  }
+
   function finalize(frames, opts) {
     opts = opts || {};
     if (!frames.length) throw new Error("no_pose");
@@ -475,26 +622,33 @@
         if (score < bestErr) { bestErr = score; best = f; }
       });
       var err = best ? angDiff(best.angle, t.deg) : 999;
-      var ok = !!best && err <= A.gateDeg && best.coreVis >= A.minCoreVis && !!best.m;
+      /* #1 경계 접촉 프레임은 '이 각도 통과'로 세지 않습니다(pxH가 잘려 비율이 오염됨) */
+      var edge = !!(best && best.m && best.m.edgeTouch);
+      var ok = !!best && err <= A.gateDeg && best.coreVis >= A.minCoreVis && !!best.m && !edge;
       var why = "";
       var isPhotos = opts.mode === "photos";
       if (!ok && best) {
         if (err > A.gateDeg) why = isPhotos ? "이 각도 사진 없음(가장 가까운 오차 " + err.toFixed(0) + "°)" : "각도 오차 " + err.toFixed(0) + "° (허용 12°)";
         else if (best.coreVis < A.minCoreVis) why = "핵심 관절 가려짐";
         else if (!best.m) why = "전신·실루엣 부족";
+        else if (edge) why = "머리·발끝이 화면 경계에 닿음";
       }
-      picked.push({ key: t.key, label: t.label, deg: t.deg, frame: best, err: err, ok: ok, why: why });
+      picked.push({ key: t.key, label: t.label, deg: t.deg, frame: best, err: err, ok: ok, why: why, edge: edge });
     });
 
     var passed = picked.filter(function (p) { return p.ok; }).length;
 
-    // 정면·후면 중 계측이 유효한 프레임
-    var frontPick = picked.filter(function (p) { return p.key === "front" || p.key === "back"; })
-      .sort(function (a, b) { return (a.ok === b.ok) ? a.err - b.err : (a.ok ? -1 : 1); });
-    var fFrame = null;
-    for (var i = 0; i < frontPick.length; i++) {
-      if (frontPick[i].frame && frontPick[i].frame.m && frontPick[i].err <= 25) { fFrame = frontPick[i]; break; }
+    /* ---- 정면·후면 계측: 각도 게이트(±12°) 안의 프레임 전체의 중앙값(#2) ----
+       QA 하네스만 qaFramingBypass 로 경계 접촉을 무시하고 계측 정밀도만 따로 봅니다. */
+    var bypass = !!opts.qaFramingBypass;
+    function measurable(f) {
+      return !!f.m && (f.trunkVis == null ? true : f.trunkVis >= 0.5) && (bypass || !f.m.edgeTouch);
     }
+    function nearDeg(f, d) { return angDiff(f.angle, d) <= A.gateDeg; }
+    function fbErr(f) { return Math.min(angDiff(f.angle, 0), angDiff(f.angle, 180)); }
+    var fbPool = frames.filter(function (f) { return nearDeg(f, 0) || nearDeg(f, 180); });
+    var fbGood = fbPool.filter(measurable).sort(function (a, b) { return fbErr(a) - fbErr(b); }).slice(0, MEDIAN_MAX);
+
     var side = picked.filter(function (p) { return p.key === "left90" && p.frame && p.err <= 25; })[0];
     var cva = side && side.frame.cva != null ? side.frame.cva : null;
     if (cva == null) {
@@ -502,29 +656,59 @@
       if (anySide) cva = anySide.frame.cva;
     }
 
-    var metrics = null;
-    if (fFrame && fFrame.frame.m) {
-      var m = fFrame.frame.m;
-      metrics = {
-        swr: m.swr,
-        shoulderHip: m.shoulderHip,
-        legRatio: m.legRatio,
-        torsoRatio: m.torsoRatio,
-        shoulderTilt: m.shoulderTilt,
-        hipTilt: m.hipTilt,
-        cva: cva,
-        shoulderFrac: m.shoulderFrac,
-        waistFrac: m.waistFrac,
-        hipFrac: m.hipFrac,
-        waistToThigh: m.thighW ? m.waistW / m.thighW : null
+    var metrics = null, measure = null;
+    if (fbGood.length) {
+      var ratios = fbGood.map(function (f) {
+        var m = f.m;
+        return {
+          swr: m.swr, shoulderHip: m.shoulderHip, legRatio: m.legRatio, torsoRatio: m.torsoRatio,
+          shoulderTilt: m.shoulderTilt, hipTilt: m.hipTilt,
+          shoulderFrac: m.shoulderFrac, waistFrac: m.waistFrac, hipFrac: m.hipFrac,
+          waistToThigh: m.thighW ? m.waistW / m.thighW : null
+        };
+      });
+      metrics = {};
+      ["swr", "shoulderHip", "legRatio", "torsoRatio", "shoulderTilt", "hipTilt", "shoulderFrac", "waistFrac", "hipFrac", "waistToThigh"].forEach(function (k) {
+        metrics[k] = median(ratios.map(function (r) { return r[k]; }));
+      });
+      metrics.cva = cva;
+      measure = {
+        n: fbGood.length,
+        fps: frames.length,
+        maxAngleErr: Math.round(Math.max.apply(null, fbGood.map(fbErr))),
+        pxHeight: Math.round(median(fbGood.map(function (f) { return f.m.pxHeight; })) || 0),
+        edges: fbGood.reduce(function (acc, f) {
+          var e = f.m.edge || {};
+          acc.top = acc.top || !!e.top; acc.bottom = acc.bottom || !!e.bottom;
+          acc.left = acc.left || !!e.left; acc.right = acc.right || !!e.right;
+          return acc;
+        }, { top: false, bottom: false, left: false, right: false }),
+        edgeTouching: fbGood.filter(function (f) { return f.m.edgeTouch; }).length,
+        bypass: bypass,
+        spreadPct: {}
       };
+      ["waistFrac", "hipFrac", "shoulderFrac", "legRatio", "torsoRatio", "swr"].forEach(function (k) {
+        measure.spreadPct[k] = Math.round(spreadPct(ratios.map(function (r) { return r[k]; })) * 10) / 10;
+      });
     }
 
     var notes = [];
     if (metrics && metrics.waistToThigh && metrics.waistToThigh > 1.02) {
       notes.push("허리 폭이 허벅지 폭보다 크게 잡혔습니다. 팔을 몸에 붙인 채 찍었을 수 있어 다음 스캔에서는 팔을 10~15° 벌려 주세요.");
     }
-    if (!metrics) notes.push("실루엣을 읽지 못해 이번 비율은 기본값으로 계산했습니다. 정면·후면이 포함되게 다시 찍으면 정확해집니다.");
+    /* #5 정면 미검출 시 비율을 채우지 않습니다 — 왜 안 나오는지, 무엇을 바꿀지 한 줄씩 */
+    if (!metrics) {
+      var edgeFrames = frames.filter(function (f) { return f.m && f.m.edgeTouch; }).length;
+      var nearestFb = frames.length ? Math.round(Math.min.apply(null, frames.map(function (f) { return Math.min(angDiff(f.angle, 0), angDiff(f.angle, 180)); }))) : null;
+      if (!frames.length) notes.push("사람을 찾지 못했습니다. 밝은 곳에서 전신이 화면 가운데 오게 다시 찍어 주세요.");
+      else if (!fbPool.length) notes.push("정면·후면 각도를 잡지 못했습니다(가장 가까운 오차 " + nearestFb + "°, 허용 12°). 정면에서 2초 멈춘 뒤 천천히 돌아 다시 찍어 주세요.");
+      else if (!fbPool.some(function (f) { return f.m; })) notes.push("몸통 관절(어깨·골반)이 가려져 이번 비율은 표시하지 않습니다. 팔을 몸에서 10~15° 벌리고 상체가 보이게 다시 찍어 주세요.");
+      else if (edgeFrames && !bypass) notes.push("머리나 발끝이 화면 경계에 닿아 이번 비율은 표시하지 않습니다. 2m 거리에서 폰을 세로로 세우고 머리 위 여백 10~15%를 두고 다시 찍어 주세요.");
+      else notes.push("전신 실루엣을 읽지 못해 이번 비율은 표시하지 않습니다. 몸에 붙는 옷으로 전신이 화면에 들어오게 다시 찍어 주세요.");
+    }
+    if (metrics && measure && measure.n > 1) {
+      notes.push("같은 각도 프레임 " + measure.n + "개의 중앙값으로 계산했습니다(프레임 간 흔들림 허리 " + measure.spreadPct.waistFrac + "%).");
+    }
     if (cva != null) notes.push("목 위치(귀–어깨) 지표는 추세 비교용입니다. 이번 값 " + cva.toFixed(0) + "°.");
     if (passed < 5) notes.push(opts.mode === "photos"
       ? "사진을 더 올리면 각도가 채워집니다(정면 · 좌 45° · 좌 90° · 후면 · 우 45°)."
@@ -535,13 +719,16 @@
       picks: picked.map(function (p) {
         return {
           key: p.key, label: p.label, deg: p.deg, ok: p.ok,
-          err: Math.round(p.err), why: p.why,
+          err: Math.round(p.err), why: p.why, edge: !!p.edge,
           thumb: p.frame ? p.frame.thumb : "",
           angle: p.frame ? p.frame.angle : null
         };
       }),
       gate: { passed: passed, total: 5, maxErr: Math.round(Math.max.apply(null, picked.map(function (p) { return Math.min(p.err, 180); }))) },
       metrics: metrics,
+      metricsStatus: metrics ? "measured" : "not_detected",
+      measure: measure,
+      frame: opts.frameW ? { width: opts.frameW, height: opts.frameH, portrait: opts.frameH >= opts.frameW } : null,
       reliability: passed >= 4 && metrics ? "보통" : "낮음",
       notes: notes,
       engine: "mediapipe"
@@ -663,11 +850,13 @@
 
   window.Analysis = {
     load: load,
+    reset: dispose,
     analyzeVideo: analyzeVideo,
     analyzeImages: analyzeImages,
     demo: demo,
     selfReport: selfReport,
     fallback: fallback,
-    meta: function () { return engineMeta; }
+    meta: function () { return engineMeta; },
+    dbg: function () { return dbgInfo; }
   };
 })();

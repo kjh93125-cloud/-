@@ -67,11 +67,13 @@
   var spoken = [], beepCount = 0, actx = null;
   var tiltDeg = null, tiltOk = null;
   var tickTotal = 0, tickInFrame = 0, tickFeetCut = 0, lastSt = null;
+  var maskEdge = null, maskTick = 0, tickEdge = 0, recW = 0, recH = 0;
   var narrowSince = 0, narrowShown = false;
   var specSince = 0, engineFailAt = 0, recWarn = "";
 
   /* 테스트 훅(프로덕션 동작에는 영향 없음) */
   var testPose = null, testLight = null, testHold = 0, testRec = 0, testForceEngineFail = false;
+  var testPortrait = null, testEdge = false;
 
   function $(id) { return document.getElementById(id); }
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
@@ -359,7 +361,8 @@
           numPoses: 1,
           minPoseDetectionConfidence: 0.5,
           minPosePresenceConfidence: 0.5,
-          minTrackingConfidence: 0.5
+          minTrackingConfidence: 0.5,
+          outputSegmentationMasks: true   /* #1 마스크 경계 접촉 판정용 */
         };
         return r.mp.PoseLandmarker.createFromOptions(fileset, opts).then(function (lm) {
           return lm;
@@ -411,6 +414,7 @@
   function resetStages() {
     stage = 0; passed = [false, false, false, false]; stageAt = [0, 0, 0, 0]; holds = [0, 0, 0, 0];
     refRatio = 0; tickTotal = 0; tickInFrame = 0; tickFeetCut = 0; lastSt = null;
+    tickEdge = 0; maskEdge = null; recW = 0; recH = 0;
     narrowSince = 0; narrowShown = false; specSince = 0;
     var n = $("lcNarrow"); if (n) n.hidden = true;
     var rb = $("lcRing"); if (rb) rb.innerHTML = "<i></i><i></i><i></i><i></i>";
@@ -477,6 +481,35 @@
   /* ============================================================
      각도·전신·거리 판정
      ============================================================ */
+  /* #1 마스크가 화면 경계에 닿았는지 — 상·하·좌·우
+     마스크가 실제 실루엣(0.5 이상)으로 경계까지 이어지면 머리·발끝이 잘린 것이므로
+     인물의 세로 길이(pxH)가 실제 키보다 작아져 모든 비율이 같이 틀어집니다. */
+  function maskEdgeOf(mask) {
+    if (!mask || !mask.getAsFloat32Array) return null;
+    var d, w, h;
+    try { d = mask.getAsFloat32Array(); w = mask.width; h = mask.height; } catch (e) { return null; }
+    if (!d || !w || !h) return null;
+    var cnt = 0, top = h, bot = -1;
+    for (var i = 0; i < d.length; i += 3) {
+      if (d[i] > 0.5) { cnt++; var yy = (i / w) | 0; if (yy < top) top = yy; if (yy > bot) bot = yy; }
+    }
+    if (cnt < 120) return null;                 /* 사람 실루엣이 아니면 판단하지 않습니다 */
+    var eT = false, eB = false, eL = false, eR = false, x, y2;
+    for (x = 0; x < w; x++) { if (d[x] > 0.5) eT = true; if (d[(h - 1) * w + x] > 0.5) eB = true; }
+    for (y2 = 0; y2 < h; y2++) { if (d[y2 * w] > 0.5) eL = true; if (d[y2 * w + w - 1] > 0.5) eR = true; }
+    return { top: eT, bottom: eB, left: eL, right: eR, on: !!(eT || eB || eL || eR) };
+  }
+
+  /* #4 세로 촬영 강제 — 가로로 찍힌 영상은 비율이 아니라 거리만큼 정밀도가 떨어집니다 */
+  function portraitOk() {
+    if (testPortrait != null) return !!testPortrait;   /* 시험 훅이 방향 판정을 대신합니다 */
+    if (testPose) return true;                          /* 합성 포즈 시험에서는 카메라 방향을 따지지 않음 */
+    var w = recW || (video && video.videoWidth) || 0;
+    var h = recH || (video && video.videoHeight) || 0;
+    if (!w || !h) return true;
+    return h >= w;
+  }
+
   function statusOf(lms) {
     var out = {
       frame: { t: "전신 — 확인 중", c: "" }, angle: { t: "각도 — 확인 중", c: "" },
@@ -535,6 +568,9 @@
     if (ratio === 0) angleTxt = "확인 중";
     out.angle = { t: "각도 — " + angleTxt, c: angleTxt === "확인 중" ? "" : "ok" };
     out.frame = inFrame ? { t: "전신 — 프레임 안", c: "ok" } : { t: "전신 — 프레임 밖", c: "bad" };
+    out._edge = !!(testEdge || (maskEdge && maskEdge.on));
+    if (out._edge && inFrame) out.frame = { t: "전신 — 경계 닿음", c: "bad" };
+    if (!portraitOk()) out.frame = { t: "화면 — 가로(세로로 세워 주세요)", c: "bad" };
     if (cover < 0.55) out.dist = { t: "거리 — 멀어요", c: "warn" };
     else if (cover > 0.97 || footY > 0.985) out.dist = { t: "거리 — 발끝 잘림", c: "bad" };
     else out.dist = { t: "거리 — 좋아요", c: "ok" };
@@ -546,6 +582,8 @@
      ============================================================ */
   function stageOk(i, st) {
     if (!st || !st._hasPose || !st._inFrame) return false;
+    if (st._edge) return false;                 /* #1 경계 접촉 프레임은 단계 통과가 아닙니다 */
+    if (!portraitOk()) return false;            /* #4 세로 촬영 강제 */
     var frac = refRatio > 0 ? st._ratio / refRatio : st._ratio / 0.9;
     if (i === 0) return st._ratio >= LIM.front && st._faceVisible;
     if (i === 1) return frac >= LIM.midLo && frac <= LIM.midHi;
@@ -620,6 +658,8 @@
 
   function startRec() {
     if (rec || phase === "review") return;
+    recW = video ? video.videoWidth || 0 : 0;
+    recH = video ? video.videoHeight || 0 : 0;
     if (!window.MediaRecorder || !stream) { recSupported = false; recError = "unsupported"; onRecFail(); return; }
     recMime = pickMime();
     try {
@@ -715,8 +755,10 @@
   function buildMeta(blob, seconds, recReason) {
     var inFrameRatio = tickTotal ? tickInFrame / tickTotal : 0;
     var feetCutRatio = tickTotal ? tickFeetCut / tickTotal : 1;
+    var edgeRatio = tickTotal ? tickEdge / tickTotal : 0;
+    var pOk = portraitOk();
     var m = {
-      app: "0.9.0",
+      app: "0.9.2",
       at: new Date().toISOString(),
       source: "livecoach",
       seconds: r1(seconds),
@@ -725,6 +767,10 @@
       stagesPassed: countPassed(),
       fullBody: inFrameRatio >= 0.8,
       inFrameRatio: Math.round(inFrameRatio * 100) / 100,
+      edgeTouchRatio: Math.round(edgeRatio * 100) / 100,
+      framingOk: inFrameRatio >= 0.8 && edgeRatio < 0.2,
+      portrait: pOk,
+      camera: recW && recH ? recW + "x" + recH : null,
       distance: lastSt ? lastSt.dist.c : "bad",
       distanceOk: feetCutRatio < 0.2,
       light: Math.round(light),
@@ -744,6 +790,8 @@
       fails.push("각도 " + miss.short + " 미달");
     }
     if (!m.fullBody) fails.push("전신이 화면에 다 안 들어옴");
+    if (m.edgeTouchRatio >= 0.2) fails.push("머리·발끝이 화면 경계에 닿음");
+    if (m.portrait === false) fails.push("가로 화면 — 폰을 세로로");
     if (!m.lightOk) fails.push(m.light < 55 ? "밝기 어두움" : "밝기 너무 밝음");
     if (!m.distanceOk) fails.push("발끝 잘림");
     if (!(m.seconds >= MIN_SEC)) fails.push("길이 " + r1(m.seconds) + "초(10초 이상 필요)");
@@ -794,6 +842,8 @@
       var rows = [
         ["각도 4단계", meta.stagesPassed + " / 4", meta.stagesPassed === 4],
         ["전신 포함", meta.fullBody ? "포함" : Math.round((meta.inFrameRatio || 0) * 100) + "% (미달)", meta.fullBody],
+        ["경계 접촉", meta.edgeTouchRatio >= 0.2 ? Math.round(meta.edgeTouchRatio * 100) + "% (미달)" : "없음", meta.edgeTouchRatio < 0.2],
+        ["화면 방향", meta.portrait === false ? "가로 — 세로로 촬영 필요" : "세로", meta.portrait !== false],
         ["밝기", meta.light + (meta.lightOk ? " · 좋아요" : meta.light < 55 ? " · 어두움" : " · 너무 밝음"), meta.lightOk],
         ["거리", meta.distanceOk ? "좋아요" : "발끝 잘림", meta.distanceOk],
         ["길이", meta.seconds + "초" + (meta.seconds >= MIN_SEC ? "" : " · 10초 미만"), meta.seconds >= MIN_SEC],
@@ -920,6 +970,8 @@
     if (phase === "review") msg = "촬영 결과를 확인해 주세요.";
     else if (engineFailed) msg = "포즈 인식을 쓰지 못합니다. [사진 3장으로] 진행해 주세요.";
     else if (!st._hasPose) msg = "사람을 찾는 중입니다. 한 걸음 뒤로 서서 전신이 보이게 해 주세요.";
+    else if (!portraitOk()) msg = "폰을 세로로 세워 주세요. 가로 화면은 인물이 작게 잡혀 비율 오차가 커집니다.";
+    else if (st._edge) msg = "머리나 발끝이 화면 경계에 닿았습니다. 0.5~1m 뒤로 가서 여백을 두고 다시 서 주세요.";
     else if (!st._inFrame) msg = "전신이 화면에 다 들어오게 0.5~1m 뒤로 가 주세요. 머리 위 여백 10~15%, 발끝까지 보이게.";
     else if (light < 55) msg = "조명이 어두워요. 창가나 밝은 벽 앞으로 이동해 주세요.";
     else if (light > 215) msg = "빛이 너무 강해 실루엣이 날아갑니다. 역광을 피해 주세요.";
@@ -940,10 +992,16 @@
 
     if (testPose) {
       pose = testPose;
+      maskEdge = null;
     } else if (engine && video && video.readyState >= 2) {
       try {
         var res = engine.detectForVideo(video, t);
         pose = res && res.landmarks && res.landmarks.length ? res.landmarks[0] : null;
+        /* #1 실루엣 마스크 경계는 3틱(약 0.36초)마다만 검사합니다 */
+        if (++maskTick % 3 === 1 && res && res.segmentationMasks && res.segmentationMasks[0]) {
+          var me = maskEdgeOf(res.segmentationMasks[0]);
+          if (me) maskEdge = me;
+        }
       } catch (e) {
         pose = null;
       }
@@ -956,6 +1014,7 @@
     if (phase === "camera" || phase === "recording") {
       tickTotal++;
       if (st._inFrame) tickInFrame++;
+      if (st._edge) tickEdge++;
       if (st.dist.c === "bad") tickFeetCut++;
     }
     evalStage(st);
@@ -1007,6 +1066,11 @@
     if (rec && rec.state !== "inactive") { try { rec.onstop = null; rec.stop(); } catch (e) { console.warn("[livecam] 녹화 정리 실패", e && e.message); } }
     rec = null; chunks = [];
     stopStream();
+    /* #6 코치를 닫으면 포즈 엔진(GPU 컨텍스트)을 놓습니다 — 다시 열면 새로 만듭니다. */
+    try { if (engine && engine.close) engine.close(); } catch (e) { console.warn("[livecam] 엔진 정리 실패", e && e.message); }
+    engine = null;
+    enginePromise = null;
+    maskEdge = null;
     if (video) video.srcObject = null;
     discard();
     closeReview();
@@ -1061,12 +1125,14 @@
         kept: !!(kept && kept.blob), meta: meta, spoken: spoken.slice(), beeps: beepCount, tilt: tiltDeg, tiltOk: tiltOk
       };
     },
-    gate: function () { return meta ? { passed: meta.passed, failReasons: meta.failReasons.slice(), confidence: meta.confidence, reason: meta.confidenceReason } : null; },
+    gate: function () { return meta ? { passed: meta.passed, failReasons: meta.failReasons.slice(), confidence: meta.confidence, reason: meta.confidenceReason, portrait: meta.portrait, edgeTouchRatio: meta.edgeTouchRatio } : null; },
     _test: {
       feedYaw: function (deg, opts) { testPose = synth(deg, opts); return true; },
       clearPose: function () { testPose = null; },
       setLight: function (v) { testLight = v == null ? null : Number(v); },
       setTilt: function (g) { applyTilt(g == null ? null : Number(g)); },
+      setPortrait: function (v) { testPortrait = v == null ? null : !!v; return portraitOk(); },
+      setMaskEdge: function (v) { testEdge = !!v; return testEdge; },
       holdMs: function (ms) { testHold = ms ? Number(ms) : 0; },
       recordMs: function (ms) { testRec = ms ? Number(ms) : 0; },
       stopRec: function (why) { stopRec(why || "manual"); },
@@ -1076,7 +1142,7 @@
       },
       meta: function () { return meta; },
       synth: synth,
-      reset: function () { testPose = null; testLight = null; testHold = 0; testRec = 0; testForceEngineFail = false; }
+      reset: function () { testPose = null; testLight = null; testHold = 0; testRec = 0; testForceEngineFail = false; testPortrait = null; testEdge = false; }
     }
   };
 })();
